@@ -1,0 +1,206 @@
+name: New device
+description: My fan is not on the supported list
+title: "[New device]: "
+labels:
+  - documentation
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Some fans from other brands use the same Bluetooth system as Pax and Vent-Axia fans. Two examples are the <a href="https://www.inventer.eu/"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-inventer.png" height="7" alt=""> inVENTer</a> Pulsar and the inVENTer Aviant. Some of these fans already work with this integration, even if they are not on the [supported list](https://github.com/eriknn/ha-pax_ble#supported-devices).
+
+        First check the supported list and the [existing issues](https://github.com/eriknn/ha-pax_ble/issues?q=is%3Aissue). Your fan may already be there.
+
+        Follow the steps below to test your fan, then fill in the form. With this information we can add your fan to the supported list. If its Bluetooth name is new, we can also make Home Assistant find it automatically.
+
+        - **Everyone:** sections 1, 2 and 5.
+        - **Only if a value is missing or wrong, or neither model works:** section 3.
+        - **Only if neither model works:** section 4.
+
+        ## 1. Find the fan's Bluetooth name and MAC address
+
+        If Home Assistant already found your fan by itself, skip this section. Write down the name shown on the found fan.
+
+        1. Close the fan's phone app completely, or turn off Bluetooth on your phone. The fan accepts only one Bluetooth connection at a time.
+        2. In Home Assistant, go to **Settings → Devices & services → Bluetooth**. Click **Bluetooth settings**, or the gear icon next to your adapter. Open **Advertisements** (called **Advertisement monitor** in older versions).
+        3. Look for a name that fits your fan or its brand. If several names look similar, your fan usually has the strongest signal: the number closest to 0 (for example, -50 is stronger than -90).
+        4. Write down the name exactly, with the same capital letters and spaces. Write down the MAC address too. It looks like `AA:BB:CC:DD:EE:FF`. You need it to add the fan by hand. You do not need to send it to us, and you may hide it in your screenshots.
+        5. Click your fan's line and take a screenshot of the details.
+
+        <details>
+        <summary>Or use the nRF Connect phone app <a href="https://apps.apple.com/app/nrf-connect-for-mobile/id1054362403"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-apple.svg" height="14" alt="App Store"></a> <a href="https://play.google.com/store/apps/details?id=no.nordicsemi.android.mcp"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-android.svg" height="14" alt="Google Play"></a> (click to open)</summary>
+
+        iPhones do not show the MAC address in nRF Connect, so use the Home Assistant page for that.
+
+        In nRF Connect, each device shows its name, with its MAC address below it. The dBm number is the signal: the number closest to 0 is the strongest. This example shows two Vent-Axia Svara fans. The one at -64 dBm is closer to the phone. Devices without a name show N/A.
+
+        <img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/nrf-connect-scanner.png" width="270" alt="nRF Connect scanner showing two Vent-Axia Svara fans, MAC addresses blurred">
+
+        </details>
+
+        ## 2. Test your fan
+
+        1. If Home Assistant found the fan by itself, click **Add** on it under **Settings → Devices & services**.
+
+           If it did not, go to **Settings → Devices & services → Pax & Vent-Axia Bluetooth**. If the integration is not there yet, add it first with **Add integration**. On this page the integration's entry is called **Pax BLE**. Click the gear icon on the **Pax BLE** line, choose **Add device** and click **Submit**.
+        2. Choose a **Model**. The integration has two drivers:
+           - **Calima, Svara and Levante** all use the same driver. Choose **Svara** to test it.
+           - **Svensa** uses a different driver.
+
+           If you have an inVENTer Pulsar, choose **Svara**. If you have an inVENTer Aviant, choose **Svensa**. For any other fan, try **Svara** first.
+        3. Enter the **PIN**, numbers only. You need the right PIN to control the fan. Without it, Home Assistant should still be able to read the fan.
+           - If you chose **Svara**: the PIN is usually printed on the motor. Take the fan off its base to see it.
+           - If you chose **Svensa**: the PIN is not printed. Follow the [Svensa instructions](https://github.com/eriknn/ha-pax_ble/blob/main/docs/svensa.md).
+           - If you cannot find the PIN, enter `0`.
+
+           If you see **Pax: Wrong PIN**, choose **Accept wrong pin**. Svensa-type fans sometimes show this screen even with the correct PIN.
+        4. After 2 minutes, open the fan's device page: go to **Settings → Devices & services → Pax & Vent-Axia Bluetooth** and click your fan. With the right model, **RPM** and **Temperature** show values. Take a screenshot of the page. With **Svara**, **Humidity** often shows **Unknown** at normal room humidity. That is normal.
+
+           If they still show **Unknown** or **Unavailable** after 10 minutes (longer if the fan has a weak signal), try the other model: click the gear icon on the **Pax BLE** line, choose **Remove device**, then **Add device** again and choose the other model.
+        5. If you have the right PIN, turn on the **BoostMode** switch. Check that the fan speeds up, then turn it off again.
+
+        If both values look right, go to section 5. If a value is missing or looks wrong, or neither model works, do section 3 first.
+
+        ## 3. Get a debug log
+
+        The log shows the raw values the fan sends. We need them to fix missing or wrong readings.
+
+        1. Go to **Settings → Devices & services → Pax & Vent-Axia Bluetooth**.
+        2. Click **⋮** at the top right of the page and choose **Enable debug logging**.
+        3. Click **⋮** on the **Pax BLE** line and choose **Reload**. Wait at least 2 minutes.
+
+           Optional: if you have another thermometer or humidity sensor in the same room, write down its readings and the time now.
+        4. Click **⋮** at the top right again and choose **Disable debug logging**. Then click **Download** in the **Debug log ready** box. In older versions the file downloads by itself.
+        5. **The log can contain your PIN**, in lines with `Connecting with pin:`. Open the file in a text editor and replace the number after `pin:` with `xxxx`. You may also hide the MAC address.
+
+        <details>
+        <summary><b>4. Only if neither Svara nor Svensa works</b> (click to open)</summary>
+
+        If neither model works, your fan may use different Bluetooth settings. We need to see them to add support.
+
+        1. If you added the fan, remove it: gear icon on the **Pax BLE** line → **Remove device**. Close the fan's phone app.
+        2. Open the nRF Connect app <a href="https://apps.apple.com/app/nrf-connect-for-mobile/id1054362403"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-apple.svg" height="14" alt="App Store"></a> <a href="https://play.google.com/store/apps/details?id=no.nordicsemi.android.mcp"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-android.svg" height="14" alt="Google Play"></a>, scan, find your fan and tap **Connect**.
+        3. Take screenshots of the full list of services and characteristics. Open each service so its characteristics are visible.
+        4. Find the characteristic that starts with `528b80e8`. Tap the read button (↓) on it and on **Device Name**, and take a screenshot of the values. **Do not write (↑) anything.**
+        5. Disconnect nRF Connect.
+
+        </details>
+
+        ## 5. Fill in the form
+
+        Add your fan's brand and model to the title. Fill in the fields below. The ones marked "optional" can stay empty. Add the files in the last box.
+
+  - type: input
+    id: brand_model
+    attributes:
+      label: Brand and model
+      description: From the label on the fan or the box
+      placeholder: "inVENTer Pulsar"
+    validations:
+      required: true
+
+  - type: input
+    id: ble_name
+    attributes:
+      label: Bluetooth name
+      description: Exactly as shown, with the same capital letters and spaces
+    validations:
+      required: true
+
+  - type: dropdown
+    id: driver
+    attributes:
+      label: Model setting that works
+      options:
+        - Svara (Calima driver)
+        - Svensa
+        - Neither
+    validations:
+      required: true
+
+  - type: dropdown
+    id: boost
+    attributes:
+      label: Does BoostMode speed up the fan?
+      options:
+        - "Yes"
+        - "No"
+        - I do not have the right PIN
+    validations:
+      required: true
+
+  - type: textarea
+    id: pin
+    attributes:
+      label: How did you get the PIN?
+      description: Describe the steps, especially if your fan has different buttons. Do not post the PIN itself. If you could not find a PIN, write "No PIN".
+    validations:
+      required: true
+
+  - type: textarea
+    id: broken
+    attributes:
+      label: What is missing, unknown or wrong?
+      description: Write "Nothing" if everything works
+    validations:
+      required: true
+
+  - type: textarea
+    id: reference
+    attributes:
+      label: Readings from another sensor (optional)
+      description: Time, temperature and humidity from another sensor in the same room, taken while debug logging was on
+      placeholder: "14:05 - 21.5 °C, 58 %"
+    validations:
+      required: false
+
+  - type: input
+    id: integration_version
+    attributes:
+      label: Pax BLE version
+      description: The version shown in HACS
+      placeholder: "1.1.32"
+    validations:
+      required: true
+
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version (optional)
+      description: Settings → About
+      placeholder: "2026.12.0"
+    validations:
+      required: false
+
+  - type: input
+    id: ble_hardware
+    attributes:
+      label: Bluetooth adapter or ESPHome proxy (optional)
+      description: The Bluetooth device Home Assistant uses to reach the fan, for example the built-in Bluetooth, a USB adapter or an ESPHome proxy
+      placeholder: "Shelly 1 Gen 4 with ESPHome Bluetooth proxy"
+    validations:
+      required: false
+
+  - type: textarea
+    id: files
+    attributes:
+      label: Screenshots, photos and log
+      description: |
+        Drag the files into this box:
+        - the screenshot of the fan's device page in Home Assistant, if the fan was added
+        - the screenshot of the fan's details from Advertisements, if you did section 1
+        - the debug log with the PIN removed, if you did section 3
+        - the nRF Connect screenshots, if you did section 4
+        - optional: a photo of the label on the fan, if you can see it easily
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and did not find this fan
+          required: true
+        - label: If I attached a debug log, I removed the PIN from it
+          required: true

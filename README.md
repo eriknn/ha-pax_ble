@@ -22,7 +22,7 @@ integration now supports:
 * Vent-Axia Svara (Calima-compatible, no air-quality sensor, UK(+) name scheme)
 * Vent-Axia Svensa (PureAir Sense model family)
 
-If you've got other fans of the same'ish type, just give it a go and let me know how it works out :)
+If you have another fan of the same type, it may already work. Test it and tell us with the [New device](https://github.com/eriknn/ha-pax_ble/issues/new?template=new_device.yml) form.
 
 ## Add device
 
