@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Some fans from other brands use the same Bluetooth system as Pax and Vent-Axia fans. Two examples are the [inVENTer](https://www.inventer.eu/) Pulsar and the inVENTer Aviant. Some of these fans already work with this integration, even if they are not on the [supported list](https://github.com/eriknn/ha-pax_ble#supported-devices).
+        Some fans from other brands use the same Bluetooth system as Pax and Vent-Axia fans. Two examples are the <a href="https://www.inventer.eu/"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-inventer.png" height="14" alt=""> inVENTer</a> Pulsar and the inVENTer Aviant. Some of these fans already work with this integration, even if they are not on the [supported list](https://github.com/eriknn/ha-pax_ble#supported-devices).
 
         First check the supported list and the [existing issues](https://github.com/eriknn/ha-pax_ble/issues?q=is%3Aissue). Your fan may already be there.
 
