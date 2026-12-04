@@ -26,9 +26,9 @@ body:
         5. Click your fan's line and take a screenshot of the details.
 
         <details>
-        <summary>Or use the nRF Connect phone app (click to open)</summary>
+        <summary>Or use the nRF Connect phone app <a href="https://apps.apple.com/app/nrf-connect-for-mobile/id1054362403"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-apple.svg" height="14" alt="App Store"></a> <a href="https://play.google.com/store/apps/details?id=no.nordicsemi.android.mcp"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-android.svg" height="14" alt="Google Play"></a> (click to open)</summary>
 
-        You can also use the nRF Connect app <a href="https://apps.apple.com/app/nrf-connect-for-mobile/id1054362403"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-apple.svg" height="14" alt="App Store"></a> <a href="https://play.google.com/store/apps/details?id=no.nordicsemi.android.mcp"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-android.svg" height="14" alt="Google Play"></a>. iPhones do not show the MAC address, so use the Home Assistant page for that.
+        iPhones do not show the MAC address in nRF Connect, so use the Home Assistant page for that.
 
         In nRF Connect, each device shows its name, with its MAC address below it. The dBm number is the signal: the number closest to 0 is the strongest. This example shows two Vent-Axia Svara fans. The one at -64 dBm is closer to the phone. Devices without a name show N/A.
 
@@ -77,7 +77,7 @@ body:
         If neither model works, your fan may use different Bluetooth settings. We need to see them to add support.
 
         1. If you added the fan, remove it: gear icon on the **Pax BLE** line → **Remove device**. Close the fan's phone app.
-        2. Open nRF Connect (app links in section 1), scan, find your fan and tap **Connect**.
+        2. Open the nRF Connect app <a href="https://apps.apple.com/app/nrf-connect-for-mobile/id1054362403"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-apple.svg" height="14" alt="App Store"></a> <a href="https://play.google.com/store/apps/details?id=no.nordicsemi.android.mcp"><img src="https://raw.githubusercontent.com/eriknn/ha-pax_ble/main/docs/images/icon-android.svg" height="14" alt="Google Play"></a>, scan, find your fan and tap **Connect**.
         3. Take screenshots of the full list of services and characteristics. Open each service so its characteristics are visible.
         4. Find the characteristic that starts with `528b80e8`. Both drivers need it. Tap the read button (↓) on it and on **Device Name**, and take a screenshot of the values. **Do not write (↑) anything.**
         5. Check if there is also a characteristic that starts with `7c4adc01`. Only Svensa-type fans have it. Capital or small letters do not matter.
