@@ -120,6 +120,12 @@ class PaxConfigFlowHandler(ConfigFlow, domain=DOMAIN):
         for model in DeviceModel:
             if model.value.lower() in name.lower():
                 return model
+        # The inVENTer Pulsar works with the Svara model. Store it as Svara, not
+        # as its own DeviceModel: all fans share one config entry, so a stored
+        # model that an older version does not know would stop every fan loading
+        # after a downgrade.
+        if "pulsar" in name.lower():
+            return DeviceModel.SVARA
         return None
 
     """##################################################

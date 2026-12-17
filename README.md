@@ -21,12 +21,13 @@ integration now supports:
 * Pax Levante 50
 * Vent-Axia Svara (Calima-compatible, no air-quality sensor, UK(+) name scheme)
 * Vent-Axia Svensa (PureAir Sense model family)
+* inVENTer Pulsar (uses the Svara model)
 
 If you have another fan of the same type, it may already work. Test it and tell us with the [New device](https://github.com/eriknn/ha-pax_ble/issues/new?template=new_device.yml) form.
 
 ## Add device
 
-The supported models share the Calima driver. Automatic Bluetooth discovery is configured for **PAX Calima**, **Pax Levante**, and **Vent-Axia Svara**.
+The supported models share the Calima driver. Automatic Bluetooth discovery is configured for **PAX Calima**, **Pax Levante**, **Vent-Axia Svara**, and **inVENTer Pulsar**.
 
 Many Svara units still advertise as `PAX Calima`, in which case discovery may work but the model may show as Calima. Either label uses the same driver - set Svara when adding manually if you prefer the name to match your hardware.
 
@@ -37,7 +38,7 @@ If you have issues connecting, try cycling power on the device. It seems that th
 ## PIN code
 
 A valid PIN code is required to be able to control the fan. You can add the fan without PIN, but then you'll only be able to read values.
-* For Calima/Svara you enter the decimal value printed on the fan motor (remove from base)
+* For Calima/Svara/Pulsar you enter the decimal value printed on the fan motor (remove from base)
 * For Svensa, the PIN is not written on the device, but should be requested from it. See [instructions for Svensa](docs/svensa.md).
 * For Levante 50, enter pairing mode by powercycling the fan using the switch on the side just before adding the device. The PIN should be discovered automatically. If this fails, see instructions for Svensa.
 
