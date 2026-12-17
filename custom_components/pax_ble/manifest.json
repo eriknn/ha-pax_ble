@@ -4,7 +4,8 @@
 	"bluetooth": [
 		{"local_name": "PAX Calima"},
 		{"local_name": "Pax Levante"},
-		{"local_name": "Vent-Axia Svara"}
+		{"local_name": "Vent-Axia Svara"},
+		{"local_name": "inVENTer Pulsar"}
 	],
 	"codeowners": ["@eriknn"],
 	"config_flow": true,
