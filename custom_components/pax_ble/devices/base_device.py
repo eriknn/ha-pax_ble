@@ -57,14 +57,34 @@ class BaseDevice:
         """Set callback to be called when device disconnects unexpectedly."""
         self._disconnect_callback = callback
 
-    def _handle_disconnect(self, _client):
+    def _handle_disconnect(self, client):
         """Handle unexpected disconnection.
 
-        Only logs the disconnection for debugging purposes.
         Reconnection is handled lazily on the next poll cycle.
+
+        The dropped client still has to be closed: on BlueZ, bleak keeps the
+        client's D-Bus connection open until disconnect() is called on it
+        (hbldh/bleak#2065). Only discarding it leaks one connection per drop,
+        until dbus-daemon refuses new ones (256 per user by default).
         """
+        if client is not self._client:
+            # Not a drop: disconnect() is already closing this client.
+            return
         _LOGGER.debug("Device %s disconnected, will reconnect on next poll", self._mac)
         self._client = None
+        self._hass.async_create_background_task(
+            self._release_client(client), f"pax_ble release {self._mac}"
+        )
+
+    async def _release_client(self, client) -> None:
+        """Close a client whose device dropped the link."""
+        # Serialized with connect(): an ESPHome proxy disconnects by address,
+        # so a late disconnect could hit the next connection.
+        async with self._connect_lock:
+            try:
+                await client.disconnect()
+            except Exception as err:
+                _LOGGER.debug("Error releasing dropped client %s: %s", self._mac, err)
 
     async def authorize(self):
         await self.setAuth(self._pin)
@@ -115,13 +135,13 @@ class BaseDevice:
         # miss the fresh connection entirely, and leave it up while the
         # caller believes the device is disconnected.
         async with self._connect_lock:
-            if self._client:
+            # Cleared first, so _handle_disconnect can tell this from a drop.
+            client, self._client = self._client, None
+            if client:
                 try:
-                    await self._client.disconnect()
+                    await client.disconnect()
                 except Exception as e:
                     _LOGGER.warning("Error disconnecting %s: %s", self._mac, e)
-                finally:
-                    self._client = None
 
     async def _with_disconnect_on_error(self, coro):
         try:
