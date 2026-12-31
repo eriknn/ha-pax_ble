@@ -22,6 +22,7 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_SCAN_INTERVAL_FAST,
 )
+from .device_lookup import devices_without
 from .helpers import getCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -235,17 +236,18 @@ async def async_remove_config_entry_device(
     dev_reg = dr.async_get(hass)
     dev_reg.async_remove_device(device_id)
 
-    """Remove from config_entry"""
-    devices = []
-    for dev_id, dev_config in config_entry.data[CONF_DEVICES].items():
-        if dev_config[CONF_NAME] == device_entry.name:
-            devices.append(dev_config[CONF_MAC])
-
-    new_data = config_entry.data.copy()
-    for dev in devices:
-        # Remove device from config entry
-        new_data[CONF_DEVICES].pop(dev)
+    # Remove from config entry. Match the address, not the name: two fans can
+    # have the same name, and removing one would remove both.
+    macs = {
+        identifier[1]
+        for identifier in device_entry.identifiers
+        if identifier[0] == DOMAIN
+    }
+    # New dicts, not config_entry.data.copy(): that is shallow, so changing it
+    # in place changes the live entry too. async_update_entry() then finds no
+    # change and does not reload, and the removed fan is polled until restart.
+    new_data = dict(config_entry.data)
+    new_data[CONF_DEVICES] = devices_without(new_data[CONF_DEVICES], macs)
     hass.config_entries.async_update_entry(config_entry, data=new_data)
-    hass.config_entries._async_schedule_save()
 
     return True

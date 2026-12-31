@@ -29,3 +29,16 @@ def device_in_map(
         if stored_mac and format_mac(stored_mac) == formatted:
             return True
     return False
+
+
+def devices_without(
+    devices: dict[str, dict[str, Any]], macs: set[str]
+) -> dict[str, dict[str, Any]]:
+    """Return a copy of devices without the fans whose stored CONF_MAC is in macs.
+
+    macs come from device registry identifiers, which hold the stored value
+    unchanged, so the comparison is exact.
+    """
+    return {
+        key: dict(cfg) for key, cfg in devices.items() if cfg.get(_CONF_MAC) not in macs
+    }

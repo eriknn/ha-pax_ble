@@ -11,6 +11,7 @@ assert _SPEC.loader is not None
 _SPEC.loader.exec_module(device_lookup)
 
 device_in_map = device_lookup.device_in_map
+devices_without = device_lookup.devices_without
 _CONF_MAC = device_lookup._CONF_MAC
 
 
@@ -41,6 +42,27 @@ class DeviceInMapTests(unittest.TestCase):
             "AA:BB:CC:DD:EE:01": {_CONF_MAC: "AA:BB:CC:DD:EE:01", "name": "Fan"},
         }
         self.assertFalse(device_in_map(devices, "aa:bb:cc:dd:ee:02", _format_mac))
+
+
+class DevicesWithoutTests(unittest.TestCase):
+    def test_same_name_removes_only_the_matching_fan(self):
+        devices = {
+            "aa:bb:cc:dd:ee:01": {_CONF_MAC: "aa:bb:cc:dd:ee:01", "name": "Fan"},
+            "aa:bb:cc:dd:ee:02": {_CONF_MAC: "aa:bb:cc:dd:ee:02", "name": "Fan"},
+        }
+        left = devices_without(devices, {"aa:bb:cc:dd:ee:02"})
+        self.assertEqual(list(left), ["aa:bb:cc:dd:ee:01"])
+
+    def test_key_differs_from_stored_conf_mac(self):
+        devices = {"legacy-key": {_CONF_MAC: "AA:BB:CC:DD:EE:FF", "name": "Fan"}}
+        self.assertEqual(devices_without(devices, {"AA:BB:CC:DD:EE:FF"}), {})
+
+    def test_input_is_not_changed(self):
+        mac = "aa:bb:cc:dd:ee:01"
+        devices = {mac: {_CONF_MAC: mac, "name": "Fan"}}
+        self.assertEqual(devices_without(devices, {mac}), {})
+        self.assertIn(mac, devices)
+        self.assertIsNot(devices_without(devices, set())[mac], devices[mac])
 
 
 if __name__ == "__main__":
