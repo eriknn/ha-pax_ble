@@ -21,6 +21,9 @@ LONG_STOP_KEYS = (
     "automatic_cycles",
 )
 LONG_STOP_OFF = {key: 0 for key in LONG_STOP_KEYS}
+# Calima.setSensorsSensitivity() and setAutomaticCycles() reject higher values,
+# so such a setting could never be written back.
+_MAX = {"sensitivity_humidity": 3, "sensitivity_light": 3, "automatic_cycles": 3}
 
 
 def _as_int(value: Any) -> int | None:
@@ -31,7 +34,7 @@ def _as_int(value: Any) -> int | None:
 
 
 def saved_settings(values: Any) -> dict[str, int] | None:
-    """Return the long stop settings in values, or None if any is missing.
+    """Return the long stop settings in values, or None if any is unusable.
 
     Accepts the coordinator state or a dict restored from Home Assistant,
     where the values may come back as strings.
@@ -41,7 +44,7 @@ def saved_settings(values: Any) -> dict[str, int] | None:
     saved = {}
     for key in LONG_STOP_KEYS:
         value = _as_int(values.get(key))
-        if value is None or value < 0:
+        if value is None or not 0 <= value <= _MAX.get(key, 255):
             return None
         saved[key] = value
     return saved
@@ -50,6 +53,30 @@ def saved_settings(values: Any) -> dict[str, int] | None:
 def is_long_stopped(state: dict[str, Any]) -> bool:
     """True if every setting that can start the fan is off."""
     return all(_as_int(state.get(key)) == 0 for key in LONG_STOP_KEYS)
+
+
+def keep_running_settings(
+    saved: dict[str, int], state: dict[str, Any]
+) -> dict[str, int]:
+    """Update saved from a fan whose stop or resume failed halfway.
+
+    A setting that is on is either still the saved one, or the user changed it
+    since. Both must survive. One that is off may just not be restored yet.
+    """
+    return {key: _as_int(state.get(key)) or saved[key] for key in LONG_STOP_KEYS}
+
+
+def interrupted_result(saved: dict[str, int], state: dict[str, Any]) -> str | None:
+    """Say how far a stop or resume that failed halfway got.
+
+    "stopped" if every setting is off, "resumed" if the fan has the saved
+    settings, None if it has some of each and still needs the saved ones.
+    """
+    if is_long_stopped(state):
+        return "stopped"
+    if saved_settings(state) == saved:
+        return "resumed"
+    return None
 
 
 def long_stop_ended(stopped: Any, state: dict[str, Any]) -> bool:

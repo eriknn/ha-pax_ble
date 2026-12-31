@@ -4,7 +4,11 @@ from collections import namedtuple
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import CONF_DEVICES
 from homeassistant.helpers.entity import EntityCategory
-from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.helpers.restore_state import (
+    RestoredExtraData,
+    RestoreEntity,
+    RestoreStateData,
+)
 
 from .const import DOMAIN, CONF_NAME
 from .const import DeviceModel
@@ -46,8 +50,11 @@ CALIMA_ENTITIES = [
         None,
     ),
 ]
-# Keeps the fan stopped until turned off again; see long_stop.py.
-LONG_STOP_ENTITY = PaxEntity("long_stop", "Stop", None, "mdi:fan-off", None)
+# Keeps the fan stopped until turned off again; see long_stop.py. CONFIG, so
+# that turning on every switch in an area does not stop the ventilation.
+LONG_STOP_ENTITY = PaxEntity(
+    "long_stop", "Stop", EntityCategory.CONFIG, "mdi:fan-off", None
+)
 LONG_STOP_SAVED_ATTRIBUTE = "saved_settings"
 
 SVENSA_ENTITIES = [
@@ -154,14 +161,47 @@ class PaxLongStopSwitchEntity(PaxCalimaEntity, SwitchEntity, RestoreEntity):
     def __init__(self, coordinator, paxentity):
         super().__init__(coordinator, paxentity)
         self._busy = False
+        self._removed = False
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
+        if self._removed:
+            # Added again after a new entity id: the coordinator is the same.
+            self._removed = False
+            return
+        if (extra := await self.async_get_last_extra_data()) is not None:
+            data = extra.as_dict()
+            self.coordinator.restore_long_stop(
+                data.get(LONG_STOP_SAVED_ATTRIBUTE), data.get("interrupted")
+            )
+            return
+        # Stored before the extra data existed.
         last_state = await self.async_get_last_state()
         if last_state is not None and last_state.state == "on":
             self.coordinator.restore_long_stop(
                 last_state.attributes.get(LONG_STOP_SAVED_ATTRIBUTE)
             )
+
+    async def async_will_remove_from_hass(self):
+        self._removed = True
+        await super().async_will_remove_from_hass()
+
+    @property
+    def extra_restore_state_data(self):
+        # Unlike the attributes, stored while the fan is unavailable too.
+        return RestoredExtraData(
+            {
+                LONG_STOP_SAVED_ATTRIBUTE: self.coordinator.get_data("long_stop_saved"),
+                "interrupted": self.coordinator.get_data("long_stop_interrupted"),
+            }
+        )
+
+    async def _save(self):
+        """Store the saved settings now, so that a crash cannot lose them."""
+        if self._removed:
+            # Reloaded meanwhile: the new switch would not know about them.
+            raise RuntimeError("the integration was reloaded")
+        await RestoreStateData.async_save_persistent_states(self.hass)
 
     @property
     def is_on(self):
@@ -177,7 +217,7 @@ class PaxLongStopSwitchEntity(PaxCalimaEntity, SwitchEntity, RestoreEntity):
 
     @property
     def extra_state_attributes(self):
-        # Kept as an attribute so the stop survives a restart.
+        # Shown for information; extra_restore_state_data keeps them.
         saved = self.coordinator.get_data("long_stop_saved")
         return {LONG_STOP_SAVED_ATTRIBUTE: saved} if saved else None
 
@@ -196,7 +236,9 @@ class PaxLongStopSwitchEntity(PaxCalimaEntity, SwitchEntity, RestoreEntity):
         self.async_write_ha_state()
         try:
             _LOGGER.debug("%s %s", "Starting" if on else "Ending", self._attr_name)
-            await self.coordinator.set_long_stop(on)
+            done = await self.coordinator.set_long_stop(on, self._save)
         finally:
             self._busy = False
             self.async_write_ha_state()
+        if done and not self._removed:
+            await self._save()  # it is no longer interrupted
