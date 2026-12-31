@@ -168,6 +168,13 @@ class PaxLongStopSwitchEntity(PaxCalimaEntity, SwitchEntity, RestoreEntity):
         if self._removed:
             # Added again after a new entity id: the coordinator is the same.
             self._removed = False
+            if self.coordinator.get_data("long_stop_saved"):
+                # They are stored under the old id only. Not eager: the new id
+                # gets its first state after this method, and needs one.
+                self.hass.async_create_task(
+                    RestoreStateData.async_save_persistent_states(self.hass),
+                    eager_start=False,
+                )
             return
         if (extra := await self.async_get_last_extra_data()) is not None:
             data = extra.as_dict()

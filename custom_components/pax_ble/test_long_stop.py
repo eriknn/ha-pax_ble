@@ -61,6 +61,14 @@ class SavedSettingsTests(unittest.TestCase):
         self.assertIsNone(saved_settings(dict(RUNNING, automatic_cycles=4)))
         self.assertIsNone(saved_settings(dict(RUNNING, sensitivity_light=4)))
 
+    def test_limit_keeps_the_other_settings(self):
+        values = dict(RUNNING, sensitivity_light=4)
+        self.assertEqual(
+            saved_settings(values, limit=True), dict(RUNNING, sensitivity_light=3)
+        )
+        self.assertIsNone(saved_settings({}, limit=True))
+        self.assertIsNone(saved_settings(dict(RUNNING, automatic_cycles=-1), limit=True))
+
 
 class IsLongStoppedTests(unittest.TestCase):
     def test_all_off(self):
@@ -102,6 +110,11 @@ class KeepRunningSettingsTests(unittest.TestCase):
             keep_running_settings(RUNNING, state),
             dict(RUNNING, sensitivity_humidity=3),
         )
+
+
+    def test_too_high_value_can_still_be_written_back(self):
+        saved = keep_running_settings(RUNNING, dict(RUNNING, automatic_cycles=4))
+        self.assertEqual(saved, dict(RUNNING, automatic_cycles=3))
 
 
 class InterruptedResultTests(unittest.TestCase):

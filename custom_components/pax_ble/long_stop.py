@@ -33,8 +33,11 @@ def _as_int(value: Any) -> int | None:
         return None
 
 
-def saved_settings(values: Any) -> dict[str, int] | None:
+def saved_settings(values: Any, limit: bool = False) -> dict[str, int] | None:
     """Return the long stop settings in values, or None if any is unusable.
+
+    With limit, a value that is too high becomes the highest one the fan
+    accepts, so that it does not make the other settings unusable.
 
     Accepts the coordinator state or a dict restored from Home Assistant,
     where the values may come back as strings.
@@ -44,6 +47,8 @@ def saved_settings(values: Any) -> dict[str, int] | None:
     saved = {}
     for key in LONG_STOP_KEYS:
         value = _as_int(values.get(key))
+        if limit and value is not None:
+            value = min(value, _MAX.get(key, 255))
         if value is None or not 0 <= value <= _MAX.get(key, 255):
             return None
         saved[key] = value
@@ -63,7 +68,10 @@ def keep_running_settings(
     A setting that is on is either still the saved one, or the user changed it
     since. Both must survive. One that is off may just not be restored yet.
     """
-    return {key: _as_int(state.get(key)) or saved[key] for key in LONG_STOP_KEYS}
+    return {
+        key: min(_as_int(state.get(key)) or saved[key], _MAX.get(key, 255))
+        for key in LONG_STOP_KEYS
+    }
 
 
 def interrupted_result(saved: dict[str, int], state: dict[str, Any]) -> str | None:

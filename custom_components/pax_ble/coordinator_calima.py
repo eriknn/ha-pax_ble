@@ -484,7 +484,7 @@ class CalimaCoordinator(BaseCoordinator):
 
     def restore_long_stop(self, saved, interrupted=False) -> None:
         """Restore a long stop that was on before Home Assistant restarted."""
-        settings = saved_settings(saved)
+        settings = saved_settings(saved, limit=True)
         if settings is None:
             return
         self._state["long_stop"] = 1
