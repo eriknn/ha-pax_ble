@@ -213,6 +213,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     devices = entry_data.get(CONF_DEVICES, {})
     # A copy: a fan can be deleted from its device page while this waits.
     for coordinator in list(devices.values()):
+        coordinator.closed = True
         await coordinator.disconnect()
 
     # Unload entries
@@ -221,6 +222,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Clear per-entry state so a config-entry reload can forward platforms again
     if unload_ok:
         hass.data[DOMAIN].pop(entry.entry_id, None)
+    else:
+        # Still in use: keep reading the fans.
+        for coordinator in devices.values():
+            coordinator.closed = False
 
     return unload_ok
 
@@ -256,6 +261,7 @@ async def async_remove_config_entry_device(
     coordinators = entry_data.get(CONF_DEVICES, {})
     for key in [key for key in coordinators if key not in new_data[CONF_DEVICES]]:
         coordinator = coordinators.pop(key)
+        coordinator.closed = True
         await coordinator.async_shutdown()
         # In the background: this waits for a connection attempt in progress.
         hass.async_create_background_task(
