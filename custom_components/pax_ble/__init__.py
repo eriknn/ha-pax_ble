@@ -185,7 +185,9 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
 
 
 async def update_listener(hass: HomeAssistant, entry: ConfigEntry):
-    if hass.data[DOMAIN].get(entry.entry_id, {}).get("skip_reload"):
+    # Deleting a fan from its device page has already stopped it, so skip the
+    # reload. Compare the data: any later change must still reload.
+    if hass.data[DOMAIN].get(entry.entry_id, {}).get("no_reload_data") == entry.data:
         return
     _LOGGER.debug("Updating Pax BLE entry!")
     await hass.config_entries.async_reload(entry.entry_id)
@@ -209,7 +211,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Make sure we are disconnected
     devices = entry_data.get(CONF_DEVICES, {})
-    for dev_id, coordinator in devices.items():
+    # A copy: a fan can be deleted from its device page while this waits.
+    for coordinator in list(devices.values()):
         await coordinator.disconnect()
 
     # Unload entries
@@ -259,8 +262,7 @@ async def async_remove_config_entry_device(
             coordinator.disconnect(), f"pax_ble disconnect {key}"
         )
 
-    entry_data["skip_reload"] = True
+    entry_data["no_reload_data"] = new_data
     hass.config_entries.async_update_entry(config_entry, data=new_data)
-    entry_data.pop("skip_reload", None)
 
     return True
