@@ -102,6 +102,11 @@ class BaseDevice:
             if self._client and self._client.is_connected:
                 return True
 
+            # A dead client can still be here if the link dropped before
+            # connect() stored it, or if closing it failed. Close it now:
+            # overwriting it would leak its D-Bus connection.
+            await self._close_client()
+
             try:
                 device = bluetooth.async_ble_device_from_address(self._hass, self._mac.upper())
                 if not device:
@@ -130,18 +135,38 @@ class BaseDevice:
                 return False
 
     async def disconnect(self) -> None:
+        # Shielded: closing takes seconds on BlueZ, and callers run under
+        # timeouts. A cancelled close would leave the client's D-Bus
+        # connection open with nothing left to close it. The task keeps the
+        # lock until it is done, so the next connect() waits for it.
+        await asyncio.shield(
+            self._hass.async_create_background_task(
+                self._locked_disconnect(), f"pax_ble disconnect {self._mac}"
+            )
+        )
+
+    async def _locked_disconnect(self) -> None:
         # Serialized with connect(): an unsynchronized disconnect can
         # interleave with a connect() that has not yet assigned _client,
         # miss the fresh connection entirely, and leave it up while the
         # caller believes the device is disconnected.
         async with self._connect_lock:
-            # Cleared first, so _handle_disconnect can tell this from a drop.
-            client, self._client = self._client, None
-            if client:
-                try:
-                    await client.disconnect()
-                except Exception as e:
-                    _LOGGER.warning("Error disconnecting %s: %s", self._mac, e)
+            await self._close_client()
+
+    async def _close_client(self) -> None:
+        """Close the current client. The caller holds _connect_lock."""
+        # Cleared first, so _handle_disconnect can tell this from a drop.
+        client, self._client = self._client, None
+        if client:
+            try:
+                await client.disconnect()
+            except BaseException as e:
+                # Not closed: keep it, so a later drop, disconnect() or
+                # connect() closes it.
+                self._client = client
+                if not isinstance(e, Exception):
+                    raise  # cancelled
+                _LOGGER.warning("Error disconnecting %s: %s", self._mac, e)
 
     async def _with_disconnect_on_error(self, coro):
         try:

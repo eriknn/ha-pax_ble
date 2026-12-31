@@ -22,3 +22,4 @@ jobs:
           python3 custom_components/pax_ble/test_device_lookup.py -v
           python3 custom_components/pax_ble/test_boost_state.py -v
           python3 custom_components/pax_ble/test_long_stop.py -v
+          python3 custom_components/pax_ble/test_base_device.py -v
