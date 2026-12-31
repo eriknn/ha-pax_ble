@@ -58,6 +58,7 @@ class FakeClient:
         self.is_connected = True
         self.closed = False
         self.fail_next = False
+        self.broken = None  # "raise" or "hang": disconnect() never works
         self.disconnects = 0
 
     def drop(self):
@@ -69,6 +70,10 @@ class FakeClient:
         self.disconnects += 1
         if self.closed:
             return
+        if self.broken == "raise":
+            raise BleakError("disconnect failed")
+        if self.broken == "hang":
+            await asyncio.Event().wait()
         if self.fail_next:
             self.fail_next = False
             raise BleakError("disconnect failed")
@@ -164,6 +169,25 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
         self.clients[0].drop()
         await asyncio.sleep(0.1)
         self.assert_closed(*self.clients)
+
+    async def test_client_that_cannot_be_closed_is_not_reused(self):
+        base_device.DISCONNECT_TIMEOUT = 0.05
+        self.addCleanup(setattr, base_device, "DISCONNECT_TIMEOUT", 30)
+        for broken in ("raise", "hang"):
+            with self.subTest(broken):
+                await self.device.connect()
+                old = self.clients[-1]
+                old.broken = broken
+                with self.assertLogs(base_device._LOGGER, "WARNING"):
+                    await self.device.disconnect()
+                    self.assertTrue(old.is_connected)
+                    self.assertFalse(self.device.isConnected())
+                    self.assertTrue(await self.device.connect())
+                self.assertIsNot(self.clients[-1], old)
+                self.assertTrue(self.device.isConnected())
+                self.assertEqual(old.disconnects, 2)
+                await self.device.disconnect()
+                self.assert_closed(self.clients[-1])
 
 
 if __name__ == "__main__":

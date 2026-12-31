@@ -21,6 +21,10 @@ _LOGGER = logging.getLogger(__name__)
 Time = namedtuple("Time", "DayOfWeek Hour Minute Second")
 BoostMode = namedtuple("BoostMode", "OnOff Speed Seconds")
 
+# Limit for closing a client, so one that never answers cannot block the fan
+# for good. Longer than bleak (10 s) and ESPHome proxies (25 s) need.
+DISCONNECT_TIMEOUT = 30
+
 
 class BaseDevice:
     def __init__(self, hass, mac, pin):
@@ -28,6 +32,9 @@ class BaseDevice:
         self._mac = mac
         self._pin = pin
         self._client: BleakClientWithServiceCache | None = None
+        # The client whose disconnect() failed. It can still report that it is
+        # connected, but it must not be used again.
+        self._close_failed: BleakClientWithServiceCache | None = None
         self._connect_lock = asyncio.Lock()
         self._disconnect_callback = None
         # Characteristic UUIDs (centralized in characteristics.py ideally)
@@ -82,7 +89,7 @@ class BaseDevice:
         # so a late disconnect could hit the next connection.
         async with self._connect_lock:
             try:
-                await client.disconnect()
+                await asyncio.wait_for(client.disconnect(), DISCONNECT_TIMEOUT)
             except Exception as err:
                 _LOGGER.debug("Error releasing dropped client %s: %s", self._mac, err)
 
@@ -99,7 +106,7 @@ class BaseDevice:
         """
         async with self._connect_lock:
             # Already connected (or another caller just connected while we waited)?
-            if self._client and self._client.is_connected:
+            if self.isConnected():
                 return True
 
             # A dead client can still be here if the link dropped before
@@ -157,16 +164,19 @@ class BaseDevice:
         """Close the current client. The caller holds _connect_lock."""
         # Cleared first, so _handle_disconnect can tell this from a drop.
         client, self._client = self._client, None
+        failed_before, self._close_failed = self._close_failed, None
         if client:
             try:
-                await client.disconnect()
+                await asyncio.wait_for(client.disconnect(), DISCONNECT_TIMEOUT)
             except BaseException as e:
                 # Not closed: keep it, so a later drop, disconnect() or
-                # connect() closes it.
-                self._client = client
+                # connect() closes it. Only once: after a second failure, give
+                # it up, so that it cannot stop the fan from reconnecting.
+                if client is not failed_before:
+                    self._client = self._close_failed = client
                 if not isinstance(e, Exception):
                     raise  # cancelled
-                _LOGGER.warning("Error disconnecting %s: %s", self._mac, e)
+                _LOGGER.warning("Error disconnecting %s: %r", self._mac, e)
 
     async def _with_disconnect_on_error(self, coro):
         try:
@@ -180,7 +190,11 @@ class BaseDevice:
         raise NotImplementedError("Pairing not availiable for this device type.")
 
     def isConnected(self) -> bool:
-        return self._client is not None and self._client.is_connected
+        return (
+            self._client is not None
+            and self._client is not self._close_failed
+            and self._client.is_connected
+        )
 
     async def validate_connection(self) -> bool:
         """Validate the connection without touching GAP Device Name.
