@@ -23,3 +23,36 @@ jobs:
           python3 custom_components/pax_ble/test_boost_state.py -v
           python3 custom_components/pax_ble/test_long_stop.py -v
           python3 custom_components/pax_ble/test_base_device.py -v
+
+  tests:
+    name: Tests inside Home Assistant ${{ matrix.ha }}
+    runs-on: "ubuntu-latest"
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version in hacs.json, and a recent one. Each version of
+        # pytest-homeassistant-custom-component installs one Home Assistant version.
+        include:
+          - ha: "2024.12"
+            python: "3.12"
+            pytest-ha: "0.13.190"
+            usb: "pyserial"
+          - ha: "2026.10"
+            python: "3.14"
+            pytest-ha: "0.13.375"
+            usb: "aiousbwatcher serialx"
+    steps:
+      - uses: "actions/checkout@v3"
+      - uses: "actions/setup-python@v5"
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install Home Assistant and its Bluetooth packages
+        run: |
+          pip install "pytest-homeassistant-custom-component==${{ matrix.pytest-ha }}"
+          constraints="$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
+          pip install -c "$constraints" \
+            aiohttp_cors aiohttp-fast-zlib bleak bleak-retry-connector \
+            bluetooth-adapters bluetooth-auto-recovery bluetooth-data-tools \
+            dbus-fast habluetooth home-assistant-bluetooth ${{ matrix.usb }}
+      - name: Run the tests
+        run: python -m pytest -q
