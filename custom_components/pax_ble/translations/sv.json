@@ -24,6 +24,7 @@
 		"error": {
 			"cannot_connect": "Anslutning misslyckades",
             "cannot_pair": "Failed to pair",
+            "invalid_pin": "PIN-koden måste vara ett tal",
 			"wrong_pin": "Fel PIN-kod"
 		},
 		"abort": {
@@ -86,6 +87,7 @@
 		"error": {
 			"cannot_connect": "Anslutning misslyckades",
             "cannot_pair": "Failed to pair",
+            "invalid_pin": "PIN-koden måste vara ett tal",
 			"wrong_pin": "Fel PIN-kod"
 		},
 		"abort": {

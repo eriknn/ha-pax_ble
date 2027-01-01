@@ -3,6 +3,7 @@ import logging
 from typing import Optional
 
 from .coordinator import BaseCoordinator
+from .devices.base_device import WriteRejectedError
 from .devices.svensa import Svensa
 
 _LOGGER = logging.getLogger(__name__)
@@ -22,9 +23,6 @@ class SvensaCoordinator(BaseCoordinator):
         # Initialize correct fan
         _LOGGER.debug("Initializing Svensa!")
         self._fan = Svensa(hass, mac, pin)
-
-        # Set up disconnect callback
-        self._fan.set_disconnect_callback(self._on_device_disconnect)
 
     async def read_sensordata(self, disconnect=False) -> bool:
         _LOGGER.debug("Reading sensor data")
@@ -70,7 +68,7 @@ class SvensaCoordinator(BaseCoordinator):
             _LOGGER.debug("Error reading sensor data from %s: %s", self.devicename, str(e))
             return False
 
-    async def write_data(self, key) -> bool:
+    async def _write_data(self, key, requested_value) -> bool:
         _LOGGER.debug("Write_Data: %s", key)
         try:
             # Make sure we are connected
@@ -80,6 +78,7 @@ class SvensaCoordinator(BaseCoordinator):
 
             # Authorize
             await self._fan.authorize()
+            self._state[key] = requested_value
 
             # Write data
             match key:
@@ -140,6 +139,9 @@ class SvensaCoordinator(BaseCoordinator):
             self.setFastPollMode()
             return True
 
+        except WriteRejectedError as e:
+            _LOGGER.warning("Could not change %s: %s", self.devicename, e)
+            return False
         except Exception as e:
             _LOGGER.debug("Error writing data to %s: %s", self.devicename, str(e))
             return False

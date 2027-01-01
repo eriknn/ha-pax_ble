@@ -24,6 +24,7 @@
     "error": {
       "cannot_connect": "Failed to connect",
       "cannot_pair": "Failed to pair",
+      "invalid_pin": "The PIN must be a number",
       "wrong_pin": "Wrong PIN"
     },
     "abort": {
@@ -86,6 +87,7 @@
     "error": {
       "cannot_connect": "Failed to connect",
       "cannot_pair": "Failed to pair",
+      "invalid_pin": "The PIN must be a number",
       "wrong_pin": "Wrong PIN"
     },
     "abort": {

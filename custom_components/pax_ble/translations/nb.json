@@ -24,6 +24,7 @@
 		"error": {
 			"cannot_connect": "Tilkobling feilet",
             "cannot_pair": "Paring feilet",
+            "invalid_pin": "PIN-koden må være et tall",
 			"wrong_pin": "Feil PIN"
 		},
 		"abort": {
@@ -86,6 +87,7 @@
 		"error": {
 			"cannot_connect": "Tilkobling feilet",
             "cannot_pair": "Paring feilet",
+            "invalid_pin": "PIN-koden må være et tall",
 			"wrong_pin": "Feil PIN"
 		},
 		"abort": {

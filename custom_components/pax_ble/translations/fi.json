@@ -24,6 +24,7 @@
 		"error": {
 			"cannot_connect": "Yhdistäminen epäonnistui",
             "cannot_pair": "Failed to pair",
+            "invalid_pin": "PIN-koodin on oltava numero",
 			"wrong_pin": "Väärä PIN"
 		},
 		"abort": {
@@ -86,6 +87,7 @@
 		"error": {
 			"cannot_connect": "Failed to connect",
             "cannot_pair": "Failed to pair",
+            "invalid_pin": "PIN-koodin on oltava numero",
 			"wrong_pin": "Wrong PIN"
 		},
 		"abort": {

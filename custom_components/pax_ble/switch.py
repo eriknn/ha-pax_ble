@@ -160,7 +160,7 @@ class PaxLongStopSwitchEntity(PaxCalimaEntity, SwitchEntity, RestoreEntity):
 
     def __init__(self, coordinator, paxentity):
         super().__init__(coordinator, paxentity)
-        self._busy = False
+        self._busy = 0  # stops and resumes being written or waiting
         self._removed = False
 
     async def async_added_to_hass(self):
@@ -235,17 +235,14 @@ class PaxLongStopSwitchEntity(PaxCalimaEntity, SwitchEntity, RestoreEntity):
         await self._set(False)
 
     async def _set(self, on):
-        # Ignore taps while a stop or resume is still being written.
-        if self._busy:
-            _LOGGER.debug("%s is busy, ignoring", self._attr_name)
-            return
-        self._busy = True
+        # The coordinator does one at a time, in order, so the last one wins.
+        self._busy += 1
         self.async_write_ha_state()
         try:
             _LOGGER.debug("%s %s", "Starting" if on else "Ending", self._attr_name)
-            done = await self.coordinator.set_long_stop(on, self._save)
+            await self.coordinator.set_long_stop(on, self._save)
         finally:
-            self._busy = False
+            self._busy -= 1
             self.async_write_ha_state()
-        if done and not self._removed:
+        if not self._removed:
             await self._save()  # it is no longer interrupted
