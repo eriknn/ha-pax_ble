@@ -6,6 +6,7 @@ import sys
 import types
 import unittest
 
+_COMPONENT = pathlib.Path(__file__).parents[1] / "custom_components/pax_ble"
 _ENUM_SENTINEL = "from-enum"
 _LEGACY_SENTINEL = "from-legacy"
 
@@ -36,7 +37,7 @@ def _load_parts_per_million(mode: str) -> str:
     sys.modules[f"homeassistant.{tag}"] = ha
     sys.modules[f"homeassistant.const.{tag}"] = ha_const
 
-    path = pathlib.Path(__file__).with_name("const.py")
+    path = _COMPONENT / "const.py"
     source = path.read_text().replace(
         "from homeassistant.const import Platform",
         f"from homeassistant.const.{tag} import Platform",
@@ -69,7 +70,7 @@ class PartsPerMillionCompatTests(unittest.TestCase):
 
     def test_sensor_does_not_reference_unit_of_ratio(self):
         """Regression guard for #142: sensor.py must use const.PARTS_PER_MILLION."""
-        source = pathlib.Path(__file__).with_name("sensor.py").read_text()
+        source = (_COMPONENT / "sensor.py").read_text()
         self.assertNotIn("UnitOfRatio", source)
         self.assertIn("PARTS_PER_MILLION", source)
 

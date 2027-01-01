@@ -4,7 +4,8 @@ import importlib.util
 import pathlib
 import unittest
 
-_MODULE_PATH = pathlib.Path(__file__).with_name("boost_state.py")
+_COMPONENT = pathlib.Path(__file__).parents[1] / "custom_components/pax_ble"
+_MODULE_PATH = _COMPONENT / "boost_state.py"
 _SPEC = importlib.util.spec_from_file_location("boost_state", _MODULE_PATH)
 boost_state = importlib.util.module_from_spec(_SPEC)
 assert _SPEC.loader is not None

@@ -158,7 +158,7 @@ body:
     id: integration_version
     attributes:
       label: Pax BLE version
-      description: The version shown in HACS
+      description: Settings → Devices & services → Pax & Vent-Axia Bluetooth
       placeholder: "1.1.32"
     validations:
       required: true

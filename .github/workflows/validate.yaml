@@ -1,4 +1,4 @@
-name: HACS validation
+name: Validate
 
 on:
   push:
@@ -7,22 +7,24 @@ on:
     - cron: "0 0 * * *"
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
-  validate-hacs:
+  validate-marketplace:
     runs-on: "ubuntu-latest"
     steps:
       - uses: "actions/checkout@v7"
-      - name: HACS validation
+      - name: Marketplace validation
         uses: "hacs/action@main"
         with:
           category: "integration"
       - name: Unit tests (no HA runtime)
         run: |
-          python3 custom_components/pax_ble/test_units_compat.py -v
-          python3 custom_components/pax_ble/test_device_lookup.py -v
-          python3 custom_components/pax_ble/test_boost_state.py -v
-          python3 custom_components/pax_ble/test_long_stop.py -v
-          python3 custom_components/pax_ble/test_base_device.py -v
+          python3 unit_tests/test_units_compat.py -v
+          python3 unit_tests/test_device_lookup.py -v
+          python3 unit_tests/test_boost_state.py -v
+          python3 unit_tests/test_long_stop.py -v
+          python3 unit_tests/test_base_device.py -v
 
   tests:
     name: Tests inside Home Assistant ${{ matrix.ha }}
@@ -30,16 +32,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest version in hacs.json, and a recent one. Each version of
-        # pytest-homeassistant-custom-component installs one Home Assistant version.
+        # The oldest version in hacs.json, and a recent one. Each version of these
+        # packages installs one Home Assistant version. Home Assistant has its own
+        # test package since 2026.11, older versions need the community one.
         include:
           - ha: "2024.12"
             python: "3.12"
-            pytest-ha: "0.13.190"
+            package: "pytest-homeassistant-custom-component==0.13.190"
             usb: "pyserial"
-          - ha: "2026.10"
+          - ha: "2026.12"
             python: "3.14"
-            pytest-ha: "0.13.375"
+            package: "pytest-homeassistant[bluetooth]==2026.12.4"
             usb: "aiousbwatcher serialx"
     steps:
       - uses: "actions/checkout@v7"
@@ -48,7 +51,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install Home Assistant and its Bluetooth packages
         run: |
-          pip install "pytest-homeassistant-custom-component==${{ matrix.pytest-ha }}"
+          pip install "${{ matrix.package }}"
           constraints="$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
           pip install -c "$constraints" \
             aiohttp_cors aiohttp-fast-zlib bleak bleak-retry-connector \

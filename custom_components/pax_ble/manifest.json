@@ -7,8 +7,10 @@
 		{"local_name": "Vent-Axia Svara"},
 		{"local_name": "inVENTer Pulsar"}
 	],
+	"categories": ["climate.fans_ventilation"],
 	"codeowners": ["@eriknn"],
 	"config_flow": true,
+	"connectivity": ["bluetooth"],
 	"dependencies": ["bluetooth"],
 	"documentation": "https://github.com/eriknn/ha-pax_ble",
 	"integration_type": "device",
