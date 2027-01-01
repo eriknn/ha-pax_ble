@@ -97,6 +97,35 @@ class BaseDevice:
         await self.setAuth(self._pin)
 
 
+    def _reachability(self) -> str:
+        """Say which adapters and proxies hear the fan, and how strong its signal is.
+
+        Only for log messages: the text depends on the Home Assistant version.
+        """
+        address = self._mac.upper()
+        try:
+            # New in Home Assistant 2026.6. It also tells about connection slots.
+            # https://contributors.home-assistant.io/core/integrations/bluetooth/
+            if hasattr(bluetooth, "async_address_reachability_diagnostics"):
+                return bluetooth.async_address_reachability_diagnostics(
+                    self._hass,
+                    address,
+                    bluetooth.BluetoothReachabilityIntent.CONNECTION,
+                )
+            # Remove this when hacs.json requires Home Assistant 2026.6 or newer.
+            heard_by = bluetooth.async_scanner_devices_by_address(
+                self._hass, address, connectable=True
+            )
+            return (
+                "; ".join(
+                    f"{device.scanner.name} (rssi={device.advertisement.rssi})"
+                    for device in heard_by
+                )
+                or "not heard by any adapter or proxy that can connect"
+            )
+        except Exception as err:  # must not hide why the connection failed
+            return f"reachability unknown: {err!r}"
+
     async def connect(self, timeout: int = 45, use_services_cache: bool = True) -> bool:
         """Establish a reliable connection using bleak-retry-connector.
 
@@ -132,7 +161,12 @@ class BaseDevice:
                 _LOGGER.debug("Connected to %s", self._mac)
                 return True
             except Exception as err:
-                _LOGGER.warning("Failed to connect %s: %s", self._mac, err)
+                _LOGGER.warning(
+                    "Failed to connect %s: %s (%s)",
+                    self._mac,
+                    err,
+                    self._reachability(),
+                )
                 self._client = None
                 return False
 
