@@ -101,7 +101,11 @@ class PaxConfigFlowHandler(ConfigFlow, domain=DOMAIN):
         self.device_data[CONF_MAC] = dr.format_mac(discovery_info.address)
         self.device_data[CONF_NAME] = discovery_info.name
         self.device_data[CONF_MODEL] = self.try_get_model(discovery_info.name)
-        self.context["title_placeholders"] = {"name": discovery_info.name}
+        # Fans of the same model share one Bluetooth name. Show the end of the
+        # address, so the PIN can be matched to the right fan.
+        self.context["title_placeholders"] = {
+            "name": f"{discovery_info.name} ({discovery_info.address[-5:]})"
+        }
 
         """Abort if we already have a discovery in process for this device"""
         await self.async_set_unique_id(self.device_data[CONF_MAC])
@@ -121,6 +125,12 @@ class PaxConfigFlowHandler(ConfigFlow, domain=DOMAIN):
         for model in DeviceModel:
             if model.value.lower() in name.lower():
                 return model
+        # The inVENTer Pulsar works with the Svara model. Store it as Svara, not
+        # as its own DeviceModel: all fans share one config entry, so a stored
+        # model that an older version does not know would stop every fan loading
+        # after a downgrade.
+        if "pulsar" in name.lower():
+            return DeviceModel.SVARA
         return None
 
     """##################################################
