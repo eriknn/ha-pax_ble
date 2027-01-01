@@ -117,9 +117,10 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
         # Use adaptive interval based on connection health
         interval = self._normal_poll_interval
         if self._connection_failures > 0:
+            # With a scan interval above the limit, this polls sooner than usual.
+            # Keep it so: after a restart the first connection often fails, and
+            # the entities would have no values for a whole scan interval.
             interval = min(interval * (2 ** self._connection_failures), self._max_backoff)
-            # A long scan interval can be above the limit already.
-            interval = max(interval, self._normal_poll_interval)
         self.update_interval = dt.timedelta(seconds=interval)
 
         # Same re-arm as setFastPollMode(): assigning update_interval only
