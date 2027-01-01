@@ -53,6 +53,32 @@ DEVICE_DATA = {
 _LOGGER = logging.getLogger(__name__)
 
 
+def clean_pin(pin: str) -> str | None:
+    """Return the PIN as the fan takes it, or None if it cannot be one.
+
+    Blank means that the user has no PIN. The fan can then only be read.
+    """
+    pin = pin.strip() or "0"
+    if pin.isascii() and pin.isdigit() and int(pin) <= 0xFFFFFFFF:
+        return pin
+    return None
+
+
+async def check_pin(hass: HomeAssistant, mac: str, pin: str) -> bool | None:
+    """Ask the fan whether the PIN is right. None if it does not answer."""
+    fan = BaseDevice(hass, mac, pin)
+    if not await fan.connect():
+        return None
+    try:
+        return await fan.setAuth(pin)
+    except Exception as err:
+        _LOGGER.warning("Could not check the PIN of %s: %s", mac, err)
+        return None
+    finally:
+        # Always: the fan takes one connection, and nothing else closes it.
+        await fan.disconnect()
+
+
 class PaxConfigFlowHandler(ConfigFlow, domain=DOMAIN):
     VERSION = 2
 
@@ -150,10 +176,12 @@ class PaxConfigFlowHandler(ConfigFlow, domain=DOMAIN):
             try:
                 fan = BaseDevice(self.hass, self.device_data[CONF_MAC], 0)
                 if await fan.connect():
-                    pin = await fan.getAuth()
+                    try:
+                        pin = await fan.getAuth()
+                    finally:
+                        await fan.disconnect()
                     if pin != 0:
                         self.device_data[CONF_PIN] = str(pin)
-                    await fan.disconnect()
             except Exception:
                 _LOGGER.warning("Failed to auto-discover PIN for %s", self.device_data[CONF_MAC], exc_info=True)
 
@@ -165,18 +193,13 @@ class PaxConfigFlowHandler(ConfigFlow, domain=DOMAIN):
                     description_placeholders={"dev_name": dev_mac},
                 )
 
-            fan = BaseDevice(self.hass, dev_mac, user_input[CONF_PIN])
-
-            if await fan.connect():
-                await fan.setAuth(user_input[CONF_PIN])
-
-                if not self.accept_wrong_pin:
-                    pin_verified = await fan.checkAuth()
-                else:
-                    pin_verified = True
-                await fan.disconnect()
-
-                if pin_verified:
+            pin = clean_pin(user_input[CONF_PIN])
+            if pin is None:
+                errors[CONF_PIN] = "invalid_pin"
+                self.device_data = user_input
+            elif (pin_ok := await check_pin(self.hass, dev_mac, pin)) is not None:
+                user_input = {**user_input, CONF_PIN: pin}
+                if pin_ok or self.accept_wrong_pin:
                     device_cfg = dict(user_input)
                     device_cfg[CONF_MAC] = dev_mac
 
@@ -187,7 +210,7 @@ class PaxConfigFlowHandler(ConfigFlow, domain=DOMAIN):
                         await self.async_set_unique_id(CONFIG_ENTRY_NAME)
                         new_data = {CONF_DEVICES: {}}
                         new_data[CONF_DEVICES][dev_mac] = device_cfg
-                        _LOGGER.debug("Creating config entry: %s", new_data)
+                        _LOGGER.debug("Creating config entry for %s", dev_mac)
 
                         return self.async_create_entry(
                             title=CONFIG_ENTRY_NAME,
@@ -300,18 +323,13 @@ class PaxOptionsFlowHandler(OptionsFlow):
                     },
                 )
 
-            fan = BaseDevice(self.hass, dev_mac, user_input[CONF_PIN])
-
-            if await fan.connect():
-                await fan.setAuth(user_input[CONF_PIN])
-
-                if not self.accept_wrong_pin:
-                    pin_verified = await fan.checkAuth()
-                else:
-                    pin_verified = True
-                await fan.disconnect()
-
-                if pin_verified:
+            pin = clean_pin(user_input[CONF_PIN])
+            if pin is None:
+                errors[CONF_PIN] = "invalid_pin"
+                self.device_data = user_input
+            elif (pin_ok := await check_pin(self.hass, dev_mac, pin)) is not None:
+                user_input = {**user_input, CONF_PIN: pin}
+                if pin_ok or self.accept_wrong_pin:
                     device_cfg = dict(user_input)
                     device_cfg[CONF_MAC] = dev_mac
 
@@ -347,36 +365,6 @@ class PaxOptionsFlowHandler(OptionsFlow):
         return self.async_show_form(
             step_id="add_device", data_schema=data_schema, errors=errors
         )
-
-    """##################################################
-    #################### PAIR DEVICE ####################
-    ##################################################"""
-
-    async def async_step_pair_device(self, user_input=None):
-        """Handler for pairing device."""
-        errors = {}
-
-        # Initialize the BaseDevice
-        fan = BaseDevice(
-            self.hass, self.device_data[CONF_MAC], self.device_data[CONF_PIN]
-        )
-
-        # Attempt to connect to the device
-        if await fan.connect():
-            try:
-                # Attempt to pair the device
-                result = await fan.pair()
-                self.device_data[CONF_PIN] = result
-            except Exception as e:
-                # Log the error and add a user-friendly message
-                _LOGGER.error(f"Error during pairing: {e}")
-                errors["base"] = "pairing_failed"
-        else:
-            # Handle connection failure
-            errors["base"] = "connection_failed"
-
-        # Return the next step with any errors
-        return await self.async_step_add_device(errors=errors)
 
     """##################################################
     ###################### WRONG PIN ####################
@@ -447,21 +435,30 @@ class PaxOptionsFlowHandler(OptionsFlow):
             # place mutates the live entry, async_update_entry() then compares
             # the entry against itself, finds no change, and skips both the
             # save and the update listener that reloads the entry.
-            new_data = dict(self.config_entry.data)
-            new_data[CONF_DEVICES] = {
-                mac: dict(cfg) for mac, cfg in new_data[CONF_DEVICES].items()
-            }
-            new_data[CONF_DEVICES][self.selected_device].update(user_input)
-            self.hass.config_entries.async_update_entry(
-                self.config_entry, data=new_data
-            )
+            pin = clean_pin(user_input[CONF_PIN])
+            if pin is None:
+                errors[CONF_PIN] = "invalid_pin"
+                self.device_data = {**self.device_data, **user_input}
+            else:
+                new_data = dict(self.config_entry.data)
+                new_data[CONF_DEVICES] = {
+                    mac: dict(cfg) for mac, cfg in new_data[CONF_DEVICES].items()
+                }
+                new_data[CONF_DEVICES][self.selected_device].update(
+                    {**user_input, CONF_PIN: pin}
+                )
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry, data=new_data
+                )
 
-            return self.async_abort(
-                reason="edit_success",
-                description_placeholders={
-                    "dev_name": new_data[CONF_DEVICES][self.selected_device][CONF_NAME]
-                },
-            )
+                return self.async_abort(
+                    reason="edit_success",
+                    description_placeholders={
+                        "dev_name": new_data[CONF_DEVICES][self.selected_device][
+                            CONF_NAME
+                        ]
+                    },
+                )
 
         return self.async_show_form(
             step_id="edit_device",
@@ -646,6 +643,8 @@ async def attempt_pair_device(hass, device_data):
             return True, None
         except Exception as e:
             _LOGGER.error(f"Error during pairing: {e}")
-            return False, str(e)
+            return False, "cannot_pair"
+        finally:
+            await coordinator._fan.disconnect()
     else:
         return False, "cannot_connect"

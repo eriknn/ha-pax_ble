@@ -12,7 +12,6 @@ from bleak_retry_connector import (
     clear_cache,
     establish_connection,
     BleakClientWithServiceCache,
-    close_stale_connections,
 )
 
 
@@ -26,6 +25,10 @@ BoostMode = namedtuple("BoostMode", "OnOff Speed Seconds")
 DISCONNECT_TIMEOUT = 30
 
 
+class WriteRejectedError(Exception):
+    """The fan did not change the setting, although the connection works."""
+
+
 class BaseDevice:
     def __init__(self, hass, mac, pin):
         self._hass = hass
@@ -36,7 +39,8 @@ class BaseDevice:
         # connected, but it must not be used again.
         self._close_failed: BleakClientWithServiceCache | None = None
         self._connect_lock = asyncio.Lock()
-        self._disconnect_callback = None
+        # What the fan last said about the PIN. None until it was asked.
+        self._pin_confirmed: bool | None = None
         # Characteristic UUIDs (centralized in characteristics.py ideally)
         self.chars = {
             CHARACTERISTIC_APPEARANCE: "00002a01-0000-1000-8000-00805f9b34fb",  # Not used
@@ -59,10 +63,6 @@ class BaseDevice:
             CHARACTERISTIC_SERIAL_NUMBER: "00002a25-0000-1000-8000-00805f9b34fb",  # Not used
             CHARACTERISTIC_STATUS: "25a824ad-3021-4de9-9f2f-60cf8d17bded",
         }
-
-    def set_disconnect_callback(self, callback):
-        """Set callback to be called when device disconnects unexpectedly."""
-        self._disconnect_callback = callback
 
     def _handle_disconnect(self, client):
         """Handle unexpected disconnection.
@@ -118,11 +118,6 @@ class BaseDevice:
                 device = bluetooth.async_ble_device_from_address(self._hass, self._mac.upper())
                 if not device:
                     raise BleakError(f"Device {self._mac} not found")
-
-                try:
-                    await close_stale_connections()
-                except Exception:
-                    pass
 
                 self._client = await establish_connection(
                     BleakClientWithServiceCache,
@@ -322,9 +317,32 @@ class BaseDevice:
     async def _writeUUID(self, uuid, data) -> None:
         if not self._client:
             raise BleakError("Client not initialized")
-        return await self._with_disconnect_on_error(
-            self._client.write_gatt_char(uuid, data, response=True)
+        # With a wrong PIN some fans refuse a write. Others acknowledge it and
+        # ignore it, so look whether the setting changed. Do not skip the write:
+        # some fans say that a correct PIN is wrong.
+        verify = self._pin_confirmed is False and uuid not in (
+            self.chars[CHARACTERISTIC_PIN_CODE],
+            self.chars[CHARACTERISTIC_CLOCK],  # never stands still
+            self.chars[CHARACTERISTIC_RESET],
         )
+        # The boost characteristic ends with the remaining time.
+        size = 3 if uuid == self.chars[CHARACTERISTIC_BOOST] else len(data)
+        before = bytes(await self._readUUID(uuid))[:size] if verify else None
+        try:
+            await self._client.write_gatt_char(uuid, data, response=True)
+        except Exception as err:
+            # Local adapters and proxies raise different errors, but all of them
+            # have these words.
+            if verify and "not permitted" in str(err).lower():
+                raise WriteRejectedError(
+                    "the fan refused the change, check the PIN"
+                ) from err
+            _LOGGER.debug("GATT operation failed; disconnecting", exc_info=True)
+            await self.disconnect()
+            raise
+        if verify and before != data[:size]:
+            if bytes(await self._readUUID(uuid))[:size] == before:
+                raise WriteRejectedError("the fan ignored the change, check the PIN")
 
     # --- Generic GATT Characteristics
     async def getDeviceName(self) -> str:
@@ -370,12 +388,15 @@ class BaseDevice:
         ).decode("ascii")
 
     # --- Onwards to PAX characteristics
-    async def setAuth(self, pin) -> None:
-        _LOGGER.debug(f"Connecting with pin: {pin}")
+    async def setAuth(self, pin) -> bool:
+        """Send the PIN. Return True if the fan confirms it."""
+        # Never log the PIN: users post their debug logs.
+        _LOGGER.debug("Sending the PIN to %s", self._mac)
         await self._writeUUID(self.chars[CHARACTERISTIC_PIN_CODE], pack("<I", int(pin)))
 
-        result = await self.checkAuth()
-        _LOGGER.debug(f"Authorized: {result}")
+        self._pin_confirmed = await self.checkAuth()
+        _LOGGER.debug("Authorized: %s", self._pin_confirmed)
+        return self._pin_confirmed
 
     async def getAuth(self) -> int:
         v = unpack("<I", await self._readUUID(self.chars[CHARACTERISTIC_PIN_CODE]))
@@ -443,8 +464,6 @@ class BaseDevice:
         return BoostMode._make(v)
 
     async def setBoostMode(self, on, speed, seconds) -> None:
-        if speed % 25:
-            raise ValueError("Speed must be a multiple of 25")
         if not on:
             speed = 0
             seconds = 0

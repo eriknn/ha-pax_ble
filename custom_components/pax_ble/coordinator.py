@@ -27,11 +27,6 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
     # connection.
     closed = False
 
-    # Error tracking for rate limiting
-    _consecutive_failures = 0
-    _last_error_log_time = None
-    _error_backoff_delay = 0  # seconds
-
     # Should be set by a child class
     _fan: Optional[BaseDevice] = None  # This is basically a type hint
 
@@ -72,15 +67,16 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
         self._recovery_probe_skips = 6
         self._recovery_skips = 0  # polls skipped since giving up (see _async_update_data)
         self._max_backoff = 300  # 5 minutes max backoff
-        self._backoff_multiplier = 2
-        self._reconnection_task = None
+
+        # One poll or write at a time. They share the connection and _state: a
+        # poll could close the link under a write, or put back the old value
+        # before the write sends it.
+        self._operation_lock = asyncio.Lock()
 
         # Initialize state in case of new integration
         self._state = {}
         self._state["boostmodespeedwrite"] = 2400
         self._state["boostmodesecwrite"] = 600
-
-        # Note: disconnect callback will be set up in child classes after _fan is initialized
 
     @property
     def fan(self) -> BaseDevice:
@@ -121,7 +117,9 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
         # Use adaptive interval based on connection health
         interval = self._normal_poll_interval
         if self._connection_failures > 0:
-            interval = min(self._normal_poll_interval * (2 ** self._connection_failures), self._max_backoff)
+            interval = min(interval * (2 ** self._connection_failures), self._max_backoff)
+            # A long scan interval can be above the limit already.
+            interval = max(interval, self._normal_poll_interval)
         self.update_interval = dt.timedelta(seconds=interval)
 
         # Same re-arm as setFastPollMode(): assigning update_interval only
@@ -131,56 +129,8 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
 
     async def disconnect(self):
         """Safely disconnect from device."""
-        # Cancel any pending reconnection task
-        if self._reconnection_task and not self._reconnection_task.done():
-            self._reconnection_task.cancel()
-            self._reconnection_task = None
-
         if self._fan:
             await self._fan.disconnect()
-
-    async def _on_device_disconnect(self):
-        """Called when device disconnects unexpectedly."""
-        _LOGGER.warning("Device %s disconnected unexpectedly", self.devicename)
-        self._connection_failures += 1
-
-        # Disable fast polling immediately
-        if self._fast_poll_enabled:
-            self.setNormalPollMode()
-
-        # Start background reconnection if not already running
-        if not self._reconnection_task or self._reconnection_task.done():
-            self._reconnection_task = asyncio.create_task(self._background_reconnect())
-
-    async def _background_reconnect(self):
-        """Background task to reconnect to device with exponential backoff."""
-        while self._connection_failures > 0 and self._connection_failures < self._max_connection_failures:
-            backoff_time = min(
-                self._fast_poll_interval * (self._backoff_multiplier ** (self._connection_failures - 1)),
-                self._max_backoff
-            )
-            _LOGGER.debug("Attempting reconnection to %s in %d seconds (attempt %d)",
-                         self.devicename, backoff_time, self._connection_failures)
-
-            await asyncio.sleep(backoff_time)
-
-            try:
-                if await self._safe_connect():
-                    _LOGGER.info("Successfully reconnected to %s", self.devicename)
-                    self._connection_failures = 0
-                    self.setNormalPollMode()
-                    # Trigger immediate data refresh
-                    await self._async_update_data()
-                    return
-                else:
-                    self._connection_failures += 1
-            except Exception as e:
-                _LOGGER.debug("Reconnection attempt failed: %s", e)
-                self._connection_failures += 1
-
-        if self._connection_failures >= self._max_connection_failures:
-            _LOGGER.error("Failed to reconnect to %s after %d attempts, giving up",
-                         self.devicename, self._max_connection_failures)
 
     async def _safe_connect(self) -> bool:
         """
@@ -230,6 +180,10 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
             return False
 
     async def _async_update_data(self):
+        async with self._operation_lock:
+            await self._update_data()
+
+    async def _update_data(self):
         _LOGGER.debug("Coordinator updating data!!")
 
         """ Counter for fast polling """
@@ -238,9 +192,8 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
         # Periodically let a given-up-on device try again.
         #
         # Once _connection_failures reaches _max_connection_failures the
-        # branch below stops polling entirely, and _background_reconnect has
-        # already exited (its loop runs only while failures < max), so
-        # nothing retries and the device stays dead until the integration is
+        # branch below stops polling entirely, so without this nothing
+        # retries and the device stays dead until the integration is
         # reloaded. Measured: a fan audible at -75 dBm, well inside working
         # range, sat unavailable with no connection attempt made at all.
         #
@@ -298,6 +251,10 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
             _LOGGER.debug("Update cancelled before starting")
             raise
 
+        # Only the sensor read below counts as a failed or successful poll.
+        # Counting each step made one slow poll look like three missed ones,
+        # and the fan was given up after two polls.
+
         """ Fetch device info if not already fetched """
         if not self._deviceInfoLoaded:
             try:
@@ -309,8 +266,7 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
                 _LOGGER.debug("Device info loading was cancelled")
                 raise  # Re-raise cancellation to handle it properly
             except Exception as err:
-                _LOGGER.debug("Failed when loading device information: %s", str(err))
-                self._connection_failures += 1
+                _LOGGER.debug("Failed when loading device information: %r", err)
 
         """ Fetch config data if we have no/old values """
         if dt.datetime.now().date() != self._last_config_timestamp:
@@ -322,8 +278,7 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
                 _LOGGER.debug("Config data loading was cancelled")
                 raise  # Re-raise cancellation to handle it properly
             except Exception as err:
-                _LOGGER.debug("Failed when loading config data: %s", str(err))
-                self._connection_failures += 1
+                _LOGGER.debug("Failed when loading config data: %r", err)
 
         """ Fetch sensor data """
         try:
@@ -439,9 +394,15 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
     async def read_sensordata(self, disconnect=False) -> bool:
         _LOGGER.debug("Reading sensor data")
 
+    async def write_data(self, key) -> bool:
+        # Taken now: a running poll can replace it while this waits.
+        requested_value = self._state.get(key)
+        async with self._operation_lock:
+            return await self._write_data(key, requested_value)
+
     # Must be overridden by subclass
     @abstractmethod
-    async def write_data(self, key) -> bool:
+    async def _write_data(self, key, requested_value) -> bool:
         _LOGGER.debug("Write_Data: %s", key)
 
     # Must be overridden by subclass

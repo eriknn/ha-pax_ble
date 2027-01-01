@@ -7,6 +7,7 @@ import logging
 from functools import partial
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -135,8 +136,7 @@ async def _async_initial_refresh(coordinators):
         # disconnect=False and the sensor read only disconnects on success,
         # leaving that established connection holding a shared proxy slot
         # into the next device's connect. After a fully successful refresh
-        # this is an idempotent no-op. It also stops any background
-        # reconnect a failure started; the regular poll armed below is the
+        # this is an idempotent no-op. The regular poll armed below is the
         # retry path. Deliberately not a finally: on cancellation,
         # async_unload_entry disconnects every coordinator itself.
         with contextlib.suppress(Exception):
@@ -167,7 +167,13 @@ async def service_request_update(hass, call: ServiceCall):
     for entry_data in hass.data.get(DOMAIN, {}).values():
         for coordinator in entry_data.get(CONF_DEVICES, {}).values():
             if coordinator.device_id == device_id:
-                await coordinator._async_update_data()
+                # Not _async_update_data(): that reads the fan but does not
+                # tell the entities.
+                await coordinator.async_refresh()
+                if not coordinator.last_update_success:
+                    raise HomeAssistantError(
+                        f"Could not read {coordinator.devicename}"
+                    ) from coordinator.last_exception
                 return
 
     _LOGGER.warning("No coordinator found for device ID %s", device_id)
