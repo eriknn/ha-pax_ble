@@ -8,7 +8,7 @@
 # not exit on its own. (Pause and Trickle latch, so they are deliberately not
 # on this card.)
 #
-# REQUIRES (all installable via HACS, frontend section):
+# REQUIRES (all in the Marketplace, or in HACS before Home Assistant 2026.11):
 #   - decluttering-card   (this file is a decluttering template)
 #   - card-mod            (styling; also provides custom:mod-card)
 #   - mushroom            (mushroom-template-card renders the bars)

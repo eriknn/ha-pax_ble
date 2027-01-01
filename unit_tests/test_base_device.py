@@ -4,18 +4,14 @@ On BlueZ a bleak client keeps its D-Bus connection open until disconnect()
 completes on it, so every client that connected must end up closed.
 """
 
+import asyncio
+import importlib
 import pathlib
 import sys
+import types
+import unittest
 
-# This directory's select.py and time.py would shadow the standard library
-# modules that asyncio imports.
-_HERE = pathlib.Path(__file__).resolve().parent
-sys.path[:] = [p for p in sys.path if pathlib.Path(p).resolve() != _HERE]
-
-import asyncio  # noqa: E402
-import importlib  # noqa: E402
-import types  # noqa: E402
-import unittest  # noqa: E402
+_COMPONENT = pathlib.Path(__file__).parents[1] / "custom_components/pax_ble"
 
 
 def _stub(name, **attrs):
@@ -46,7 +42,7 @@ _stub(
 )
 # Loaded as a package of its own, so pax_ble/__init__.py is not imported.
 _devices = _stub("pax_ble_devices")
-_devices.__path__ = [str(_HERE / "devices")]
+_devices.__path__ = [str(_COMPONENT / "devices")]
 base_device = importlib.import_module("pax_ble_devices.base_device")
 calima = importlib.import_module("pax_ble_devices.calima")
 

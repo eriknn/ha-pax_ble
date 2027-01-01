@@ -21,7 +21,7 @@ body:
     id: location
     attributes:
       label: Where did you look?
-      description: README section, file path, HACS description, etc.
+      description: README section, file path, Marketplace description, etc.
       placeholder: "README → Add device / docs/lovelace-fan-card.yaml"
     validations:
       required: true

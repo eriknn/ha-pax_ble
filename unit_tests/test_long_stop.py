@@ -4,7 +4,8 @@ import importlib.util
 import pathlib
 import unittest
 
-_MODULE_PATH = pathlib.Path(__file__).with_name("long_stop.py")
+_COMPONENT = pathlib.Path(__file__).parents[1] / "custom_components/pax_ble"
+_MODULE_PATH = _COMPONENT / "long_stop.py"
 _SPEC = importlib.util.spec_from_file_location("long_stop", _MODULE_PATH)
 long_stop = importlib.util.module_from_spec(_SPEC)
 assert _SPEC.loader is not None

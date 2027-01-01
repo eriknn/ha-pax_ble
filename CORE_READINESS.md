@@ -1,5 +1,11 @@
 # Core readiness
 
+> **On hold since 1 December 2026.** Home Assistant Core
+> [no longer accepts new integrations](https://contributors.home-assistant.io/blog/2026/12/01/new-integrations-go-to-the-marketplace/)
+> by pull request. Core invites the integrations it wants, and nobody can apply.
+> The Home Assistant Marketplace (HACS before 2026.11) stays the way to install
+> `pax_ble`. The notes below are from before that change.
+
 Notes on what it would take for `pax_ble` to land as a built-in integration in
 [`home-assistant/core`](https://github.com/home-assistant/core). This is not a
 commitment, timeline, or a request that Home Assistant adopt the project. HACS

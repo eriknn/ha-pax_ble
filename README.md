@@ -1,16 +1,19 @@
 # Home Assistant Custom Component for Pax & Vent-Axia Extractor Fans (Calima BLE protocol)
 
+<!-- The Home Assistant Marketplace leaves out the part between these markers. -->
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-**Recommended (HACS):** Search for **Pax & Vent-Axia BLE** under **HACS → Integrations**.
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=eriknn&repository=ha-pax_ble&category=integration)
 
-1. Install [HACS](https://www.hacs.xyz/docs/use/download/download/) if needed, then open **HACS → Integrations**, search **Pax** or **Vent-Axia**, and download.
-2. Restart Home Assistant.
-3. Go to **Settings → Devices & services → Add integration**, search for **Pax & Vent-Axia Bluetooth**, and follow the prompts.
+**Home Assistant 2026.11 or newer:** open **Settings → Marketplace**, search for **Pax & Vent-Axia BLE**, and download it. You do not need to install HACS.
 
-Manual install: copy the `custom_components/pax_ble` folder into your config `custom_components` directory, restart, then use **Add integration** as above.
+**Home Assistant 2024.12 to 2026.10:** install [HACS](https://www.hacs.xyz/docs/use/download/download/), search for **Pax & Vent-Axia BLE** in HACS, download it, and restart Home Assistant. This integration is in the default list, so you do not need to add a custom repository.
 
-Custom HACS repository: You do not need a [custom repository](https://www.hacs.xyz/docs/faq/custom_repositories/) unless you are tracking a fork.
+**Manual install:** copy the `custom_components/pax_ble` folder into the `custom_components` folder of your configuration, and restart Home Assistant.
+
+Then [add your fan](#add-device). After every update, restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## Supported devices
 
@@ -101,7 +104,7 @@ A compact, tablet-friendly Lovelace card: fan state and a timed Boost toggle on 
   <img src="docs/images/pax-fan-card.png" alt="Graphical fan card example" width="378" />
 </p>
 
-The decluttering template lives in [docs/lovelace-fan-card.yaml](docs/lovelace-fan-card.yaml) - install notes, required HACS frontend modules (decluttering-card, card-mod, mushroom, template-entity-row) and the full variable list are in the file header.
+The decluttering template lives in [docs/lovelace-fan-card.yaml](docs/lovelace-fan-card.yaml) - install notes, required dashboard cards from the Marketplace or HACS (decluttering-card, card-mod, mushroom, template-entity-row) and the full variable list are in the file header.
 
 Unavailable is deliberately loud - a dead fan renders red with no bar fills, and the last-poll clock freezes at the failure time (left: a fan cut off at the mains; right: the same fan minutes after power returned):
 

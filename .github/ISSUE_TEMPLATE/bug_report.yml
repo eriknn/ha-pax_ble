@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. Fill in what you can; logs matter most for connection and HACS issues.
+        Thanks for reporting. Fill in what you can; logs matter most for connection and install issues.
 
   - type: dropdown
     id: fan_model
@@ -65,7 +65,7 @@ body:
     id: integration_version
     attributes:
       label: Pax BLE version
-      description: HACS → Integrations → Pax BLE, or manifest.json version if installed manually
+      description: Settings → Devices & services → Pax & Vent-Axia Bluetooth
       placeholder: "1.1.24"
     validations:
       required: true
@@ -75,8 +75,9 @@ body:
     attributes:
       label: How is Pax BLE installed?
       options:
-        - HACS (default repo)
-        - HACS (custom repository)
+        - Marketplace (Home Assistant 2026.11 or newer)
+        - HACS (older Home Assistant)
+        - Custom repository (a fork)
         - Manual copy to custom_components
     validations:
       required: true
@@ -87,7 +88,7 @@ body:
       label: Steps to reproduce
       description: What you did, in order
       placeholder: |
-        1. HACS → Update Pax BLE to v1.1.24
+        1. Update Pax BLE to v1.1.24
         2. Restart Home Assistant
         3. …
     validations:
@@ -119,9 +120,9 @@ body:
           logs:
             custom_components.pax_ble: debug
         ```
-        Log location: *Settings → System → Logs → search* `pax_ble` or `hacs` → paste lines from when the problem happened.
-        
-        For HACS download failures, enable HACS debug logging first (*HACS → Settings*).
+        Log location: *Settings → System → Logs → search* `pax_ble`, `marketplace` or `hacs` → paste lines from when the problem happened.
+
+        If the download or update fails, also add `homeassistant.components.marketplace: debug` (or `custom_components.hacs: debug` before Home Assistant 2026.11).
       render: shell
     validations:
       required: true

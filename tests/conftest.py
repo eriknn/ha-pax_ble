@@ -14,7 +14,13 @@ from unittest.mock import patch
 
 import pytest
 from bleak.exc import BleakError
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+try:
+    from pytest_homeassistant.common import MockConfigEntry
+except ImportError:
+    # Home Assistant before 2026.11 has no test package of its own. Remove this
+    # when the oldest version in hacs.json is newer than that.
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
