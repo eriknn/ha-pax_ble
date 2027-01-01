@@ -161,6 +161,47 @@ async def test_wrong_pin_is_not_reported_as_done(hass, fan, entry, caplog, refus
     assert fan.values == before
 
 
+# No fast poll follows a failed change, so nothing else would close the
+# connection before the next poll.
+@pytest.mark.parametrize("model", ["Svensa"])
+@pytest.mark.parametrize("refuses", [False, True])
+@pytest.mark.parametrize("pin", ["1"])
+async def test_svensa_wrong_pin_closes_the_connection(hass, fan, entry, caplog, refuses):
+    fan.refuses = refuses
+    await set_number(hass, TRICKLE, 1200)
+    assert hass.states.get(TRICKLE).state == "1000"
+    assert "Could not change" in caplog.text
+    assert not fan.open_links
+
+
+@pytest.mark.parametrize("model", ["Svensa"])
+async def test_svensa_invalid_speed_closes_the_connection(hass, fan, entry):
+    await set_number(hass, TRICKLE, 1210)
+    assert not fan.writes
+    assert not fan.open_links
+
+
+@pytest.mark.parametrize("model", ["Svensa"])
+async def test_svensa_cancelled_change_closes_the_connection(
+    hass, fan, entry, coordinator
+):
+    """An automation in restart mode cancels the change that is running."""
+    started = asyncio.Event()
+
+    async def hang(name):
+        started.set()
+        await asyncio.Event().wait()
+
+    fan.on_read = hang
+    change = asyncio.create_task(coordinator.write_data("fanspeed_trickle"))
+    await started.wait()
+    assert fan.open_links
+    change.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await change
+    assert not fan.open_links
+
+
 async def test_correct_pin_that_the_fan_does_not_confirm(hass, fan, entry, coordinator):
     """Some fans say that a correct PIN is wrong. They must stay usable."""
 

@@ -70,6 +70,7 @@ class SvensaCoordinator(BaseCoordinator):
 
     async def _write_data(self, key, requested_value) -> bool:
         _LOGGER.debug("Write_Data: %s", key)
+        written = False
         try:
             # Make sure we are connected
             if not await self._safe_connect():
@@ -136,6 +137,7 @@ class SvensaCoordinator(BaseCoordinator):
                 case _:
                     return False
 
+            written = True
             self.setFastPollMode()
             return True
 
@@ -145,6 +147,12 @@ class SvensaCoordinator(BaseCoordinator):
         except Exception as e:
             _LOGGER.debug("Error writing data to %s: %s", self.devicename, str(e))
             return False
+        finally:
+            # Fast polling closes the connection after a change. None follows a
+            # failed change, and the fan takes only one connection, so the app
+            # could not connect until the next poll.
+            if not written:
+                await self._fan.disconnect()
 
     async def read_configdata(self, disconnect=False) -> bool:
         try:
