@@ -50,10 +50,12 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install Home Assistant and its Bluetooth packages
+        # uv installs the same versions as pip, about three times faster.
         run: |
-          pip install "${{ matrix.package }}"
+          pip install uv
+          uv pip install --system "${{ matrix.package }}"
           constraints="$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
-          pip install -c "$constraints" \
+          uv pip install --system -c "$constraints" \
             aiohttp_cors aiohttp-fast-zlib bleak bleak-retry-connector \
             bluetooth-adapters bluetooth-auto-recovery bluetooth-data-tools \
             dbus-fast habluetooth home-assistant-bluetooth ${{ matrix.usb }}
