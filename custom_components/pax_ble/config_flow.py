@@ -69,7 +69,8 @@ class PaxConfigFlowHandler(ConfigFlow, domain=DOMAIN):
         if self.hass is not None:
             config_entries = self.hass.config_entries.async_entries(DOMAIN)
             for entry in config_entries:
-                if entry.title == entry_title:
+                # The user can rename the entry, so check its unique id too.
+                if entry_title in (entry.unique_id, entry.title):
                     return entry
 
     def device_exists(self, device_key: str) -> bool:
