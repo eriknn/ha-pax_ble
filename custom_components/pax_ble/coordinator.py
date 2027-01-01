@@ -1,5 +1,4 @@
 import asyncio
-import async_timeout
 import datetime as dt
 import logging
 
@@ -297,7 +296,7 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
         """ Fetch device info if not already fetched """
         if not self._deviceInfoLoaded:
             try:
-                async with async_timeout.timeout(45):
+                async with asyncio.timeout(45):
                     if await self.read_deviceinfo(disconnect=False):
                         await self._async_update_device_info()
                         self._deviceInfoLoaded = True
@@ -311,7 +310,7 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
         """ Fetch config data if we have no/old values """
         if dt.datetime.now().date() != self._last_config_timestamp:
             try:
-                async with async_timeout.timeout(45):
+                async with asyncio.timeout(45):
                     if await self.read_configdata(disconnect=False):
                         self._last_config_timestamp = dt.datetime.now().date()
             except asyncio.CancelledError:
@@ -323,7 +322,7 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
 
         """ Fetch sensor data """
         try:
-            async with async_timeout.timeout(30):
+            async with asyncio.timeout(30):
                 success = await self.read_sensordata(disconnect=not self._fast_poll_enabled)
                 if success:
                     # Reset connection failures on successful data read
