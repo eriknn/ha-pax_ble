@@ -61,7 +61,7 @@
             },
             "edit_device": {
 				"title": "Pax BLE: Edit device",
-                "description": "Enter new device details.",
+                "description": "Enter new device details for {dev_name}",
                 "data": {
                     "name": "Laitteen nimi",
                     "model": "Device model", 
@@ -91,10 +91,10 @@
 			"wrong_pin": "Wrong PIN"
 		},
 		"abort": {
-            "add_success": "Successfully added device",
-			"already_configured": "Device is already configured",
-            "edit_success": "Device edited",
-            "remove_success": "Device removed"
+            "add_success": "Device {dev_name} successfully added",
+			"already_configured": "Device {dev_name} is already configured",
+            "edit_success": "Device {dev_name} edited",
+            "remove_success": "Device {dev_name} removed"
 		}
     },
     "selector": {
