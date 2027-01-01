@@ -3,8 +3,10 @@
 import logging
 
 import pytest
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 
-from .conftest import MAC, PIN
+from .conftest import DOMAIN, MAC, PIN
 
 NEW = "AA:BB:CC:00:00:02"
 
@@ -91,3 +93,35 @@ async def test_edit_pin(hass, entry, new_pin):
     else:
         assert result["reason"] == "edit_success"
         assert entry.data["devices"][MAC]["pin"] == new_pin
+
+
+async def test_remove_device(hass, fan, entry, add_fan, caplog):
+    """Only the selected fan is removed, without deprecated device lookups."""
+    await add_fan(PIN)
+    await hass.async_block_till_done()
+    devices = dr.async_get(hass)
+    entities = er.async_get(hass)
+
+    def registered():
+        return {
+            mac: len(er.async_entries_for_device(entities, device.id))
+            for device in dr.async_entries_for_config_entry(devices, entry.entry_id)
+            for domain, mac in device.identifiers
+            if domain == DOMAIN
+        }
+
+    before = registered()
+    assert set(before) == {MAC, NEW.lower()} and all(before.values())
+
+    flow = hass.config_entries.options
+    result = await flow.async_init(entry.entry_id)
+    result = await flow.async_configure(result["flow_id"], {"action": "remove_device"})
+    result = await flow.async_configure(
+        result["flow_id"], {"selected_device": NEW.lower()}
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "remove_success"
+    assert registered() == {MAC: before[MAC]}
+    assert list(entry.data["devices"]) == [MAC]
+    assert "async_get_device" not in caplog.text

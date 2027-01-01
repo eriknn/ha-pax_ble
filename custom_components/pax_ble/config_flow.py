@@ -519,7 +519,20 @@ class PaxOptionsFlowHandler(OptionsFlow):
         """Remove device"""
         device_id = None
         dev_reg = dr.async_get(self.hass)
-        dev_entry = dev_reg.async_get_device({(DOMAIN, mac)})
+        # Workaround for Home Assistant before 2026.8. async_get_device() is
+        # deprecated and stops working in 2027.8. Its replacement,
+        # async_get_device_by_identifier((DOMAIN, mac), entry_id), does not exist
+        # before 2026.8. Use that when hacs.json requires 2026.8 or later.
+        # https://developers.home-assistant.io/blog/2026/07/21/device-registry-single-config-entry/
+        # https://github.com/eriknn/ha-pax_ble/issues/169
+        dev_entry = next(
+            (
+                device
+                for device in dr.async_entries_for_config_entry(dev_reg, entry_id)
+                if (DOMAIN, mac) in device.identifiers
+            ),
+            None,
+        )
         if dev_entry is not None:
             device_id = dev_entry.id
             dev_reg.async_remove_device(device_id)
