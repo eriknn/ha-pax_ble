@@ -448,11 +448,6 @@ class BaseDevice:
             pack("20s", bytearray(name, "utf-8")),
         )
 
-    async def getAlias(self) -> str:
-        return await self._readUUID(self.chars[CHARACTERISTIC_FAN_DESCRIPTION]).decode(
-            "utf-8"
-        )
-
     async def getIsClockSet(self) -> str:
         return self._bToStr(await self._readUUID(self.chars[CHARACTERISTIC_STATUS]))
 
