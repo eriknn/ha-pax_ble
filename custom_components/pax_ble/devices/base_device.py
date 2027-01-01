@@ -21,6 +21,10 @@ _LOGGER = logging.getLogger(__name__)
 Time = namedtuple("Time", "DayOfWeek Hour Minute Second")
 BoostMode = namedtuple("BoostMode", "OnOff Speed Seconds")
 
+# Limit for closing a client, so one that never answers cannot block the fan
+# for good. Longer than bleak (10 s) and ESPHome proxies (25 s) need.
+DISCONNECT_TIMEOUT = 30
+
 
 class BaseDevice:
     def __init__(self, hass, mac, pin):
@@ -28,6 +32,9 @@ class BaseDevice:
         self._mac = mac
         self._pin = pin
         self._client: BleakClientWithServiceCache | None = None
+        # The client whose disconnect() failed. It can still report that it is
+        # connected, but it must not be used again.
+        self._close_failed: BleakClientWithServiceCache | None = None
         self._connect_lock = asyncio.Lock()
         self._disconnect_callback = None
         # Characteristic UUIDs (centralized in characteristics.py ideally)
@@ -57,14 +64,34 @@ class BaseDevice:
         """Set callback to be called when device disconnects unexpectedly."""
         self._disconnect_callback = callback
 
-    def _handle_disconnect(self, _client):
+    def _handle_disconnect(self, client):
         """Handle unexpected disconnection.
 
-        Only logs the disconnection for debugging purposes.
         Reconnection is handled lazily on the next poll cycle.
+
+        The dropped client still has to be closed: on BlueZ, bleak keeps the
+        client's D-Bus connection open until disconnect() is called on it
+        (hbldh/bleak#2065). Only discarding it leaks one connection per drop,
+        until dbus-daemon refuses new ones (256 per user by default).
         """
+        if client is not self._client:
+            # Not a drop: disconnect() is already closing this client.
+            return
         _LOGGER.debug("Device %s disconnected, will reconnect on next poll", self._mac)
         self._client = None
+        self._hass.async_create_background_task(
+            self._release_client(client), f"pax_ble release {self._mac}"
+        )
+
+    async def _release_client(self, client) -> None:
+        """Close a client whose device dropped the link."""
+        # Serialized with connect(): an ESPHome proxy disconnects by address,
+        # so a late disconnect could hit the next connection.
+        async with self._connect_lock:
+            try:
+                await asyncio.wait_for(client.disconnect(), DISCONNECT_TIMEOUT)
+            except Exception as err:
+                _LOGGER.debug("Error releasing dropped client %s: %s", self._mac, err)
 
     async def authorize(self):
         await self.setAuth(self._pin)
@@ -79,8 +106,13 @@ class BaseDevice:
         """
         async with self._connect_lock:
             # Already connected (or another caller just connected while we waited)?
-            if self._client and self._client.is_connected:
+            if self.isConnected():
                 return True
+
+            # A dead client can still be here if the link dropped before
+            # connect() stored it, or if closing it failed. Close it now:
+            # overwriting it would leak its D-Bus connection.
+            await self._close_client()
 
             try:
                 device = bluetooth.async_ble_device_from_address(self._hass, self._mac.upper())
@@ -110,18 +142,41 @@ class BaseDevice:
                 return False
 
     async def disconnect(self) -> None:
+        # Shielded: closing takes seconds on BlueZ, and callers run under
+        # timeouts. A cancelled close would leave the client's D-Bus
+        # connection open with nothing left to close it. The task keeps the
+        # lock until it is done, so the next connect() waits for it.
+        await asyncio.shield(
+            self._hass.async_create_background_task(
+                self._locked_disconnect(), f"pax_ble disconnect {self._mac}"
+            )
+        )
+
+    async def _locked_disconnect(self) -> None:
         # Serialized with connect(): an unsynchronized disconnect can
         # interleave with a connect() that has not yet assigned _client,
         # miss the fresh connection entirely, and leave it up while the
         # caller believes the device is disconnected.
         async with self._connect_lock:
-            if self._client:
-                try:
-                    await self._client.disconnect()
-                except Exception as e:
-                    _LOGGER.warning("Error disconnecting %s: %s", self._mac, e)
-                finally:
-                    self._client = None
+            await self._close_client()
+
+    async def _close_client(self) -> None:
+        """Close the current client. The caller holds _connect_lock."""
+        # Cleared first, so _handle_disconnect can tell this from a drop.
+        client, self._client = self._client, None
+        failed_before, self._close_failed = self._close_failed, None
+        if client:
+            try:
+                await asyncio.wait_for(client.disconnect(), DISCONNECT_TIMEOUT)
+            except BaseException as e:
+                # Not closed: keep it, so a later drop, disconnect() or
+                # connect() closes it. Only once: after a second failure, give
+                # it up, so that it cannot stop the fan from reconnecting.
+                if client is not failed_before:
+                    self._client = self._close_failed = client
+                if not isinstance(e, Exception):
+                    raise  # cancelled
+                _LOGGER.warning("Error disconnecting %s: %r", self._mac, e)
 
     async def _with_disconnect_on_error(self, coro):
         try:
@@ -135,7 +190,11 @@ class BaseDevice:
         raise NotImplementedError("Pairing not availiable for this device type.")
 
     def isConnected(self) -> bool:
-        return self._client is not None and self._client.is_connected
+        return (
+            self._client is not None
+            and self._client is not self._close_failed
+            and self._client.is_connected
+        )
 
     async def validate_connection(self) -> bool:
         """Validate the connection without touching GAP Device Name.
