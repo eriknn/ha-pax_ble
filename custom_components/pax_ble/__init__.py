@@ -185,6 +185,10 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
 
 
 async def update_listener(hass: HomeAssistant, entry: ConfigEntry):
+    # Deleting a fan from its device page has already stopped it, so skip the
+    # reload. Compare the data: any later change must still reload.
+    if hass.data[DOMAIN].get(entry.entry_id, {}).get("no_reload_data") == entry.data:
+        return
     _LOGGER.debug("Updating Pax BLE entry!")
     await hass.config_entries.async_reload(entry.entry_id)
 
@@ -207,7 +211,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Make sure we are disconnected
     devices = entry_data.get(CONF_DEVICES, {})
-    for dev_id, coordinator in devices.items():
+    # A copy: a fan can be deleted from its device page while this waits.
+    for coordinator in list(devices.values()):
+        coordinator.closed = True
         await coordinator.disconnect()
 
     # Unload entries
@@ -216,6 +222,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Clear per-entry state so a config-entry reload can forward platforms again
     if unload_ok:
         hass.data[DOMAIN].pop(entry.entry_id, None)
+    else:
+        # Still in use: keep reading the fans.
+        for coordinator in devices.values():
+            coordinator.closed = False
 
     return unload_ok
 
@@ -235,17 +245,30 @@ async def async_remove_config_entry_device(
     dev_reg = dr.async_get(hass)
     dev_reg.async_remove_device(device_id)
 
-    """Remove from config_entry"""
-    devices = []
-    for dev_id, dev_config in config_entry.data[CONF_DEVICES].items():
-        if dev_config[CONF_NAME] == device_entry.name:
-            devices.append(dev_config[CONF_MAC])
+    # Match the address, not the name: two fans can have the same name.
+    # Build new dicts: async_update_entry() ignores changes made in place, and
+    # the deleted fan would be back after a restart.
+    new_data = dict(config_entry.data)
+    new_data[CONF_DEVICES] = {
+        key: cfg
+        for key, cfg in new_data[CONF_DEVICES].items()
+        if (DOMAIN, cfg[CONF_MAC]) not in device_entry.identifiers
+    }
 
-    new_data = config_entry.data.copy()
-    for dev in devices:
-        # Remove device from config entry
-        new_data[CONF_DEVICES].pop(dev)
+    # Stop only the deleted fan. A reload would reset the other fans, and one
+    # that is unavailable at that moment would lose its saved Stop settings.
+    entry_data = hass.data.get(DOMAIN, {}).get(config_entry.entry_id, {})
+    coordinators = entry_data.get(CONF_DEVICES, {})
+    for key in [key for key in coordinators if key not in new_data[CONF_DEVICES]]:
+        coordinator = coordinators.pop(key)
+        coordinator.closed = True
+        await coordinator.async_shutdown()
+        # In the background: this waits for a connection attempt in progress.
+        hass.async_create_background_task(
+            coordinator.disconnect(), f"pax_ble disconnect {key}"
+        )
+
+    entry_data["no_reload_data"] = new_data
     hass.config_entries.async_update_entry(config_entry, data=new_data)
-    hass.config_entries._async_schedule_save()
 
     return True

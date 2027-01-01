@@ -22,6 +22,11 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
     _deviceInfoLoaded = False
     _last_config_timestamp = None
 
+    # True once the fan is deleted or the integration unloads. A poll or write
+    # that is still running must not connect again: nothing would close that
+    # connection.
+    closed = False
+
     # Error tracking for rate limiting
     _consecutive_failures = 0
     _last_error_log_time = None
@@ -181,7 +186,7 @@ class BaseCoordinator(DataUpdateCoordinator, ABC):
         """
         Try to connect with improved error handling and validation.
         """
-        if not self._fan:
+        if not self._fan or self.closed:
             return False
 
         # Check if we're already connected and validate the connection
