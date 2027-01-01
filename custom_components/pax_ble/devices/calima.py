@@ -111,12 +111,8 @@ class Calima(BaseDevice):
     async def setFanSpeedSettings(
         self, humidity=2250, light=1625, trickle=1000
     ) -> None:
-        for val in (humidity, light, trickle):
-            if val % 25 != 0:
-                raise ValueError("Speeds should be multiples of 25")
-            if val > 2500 or val < 0:
-                raise ValueError("Speeds must be between 0 and 2500 rpm")
-
+        # No limits here: changing one speed also writes the other two back, and
+        # the Pax app can set any value. The number entities limit user input.
         _LOGGER.debug("Calima setFanSpeedSettings: %s %s %s", humidity, light, trickle)
 
         await self._writeUUID(

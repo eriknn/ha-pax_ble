@@ -48,6 +48,7 @@ _stub(
 _devices = _stub("pax_ble_devices")
 _devices.__path__ = [str(_HERE / "devices")]
 base_device = importlib.import_module("pax_ble_devices.base_device")
+calima = importlib.import_module("pax_ble_devices.calima")
 
 
 class FakeClient:
@@ -188,6 +189,20 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(old.disconnects, 2)
                 await self.device.disconnect()
                 self.assert_closed(self.clients[-1])
+
+
+class CalimaFanSpeedTests(unittest.IsolatedAsyncioTestCase):
+    async def test_speeds_set_in_the_app_are_written_back(self):
+        """Changing one speed writes all three (#164)."""
+        fan = calima.Calima(None, "AA:BB:CC:DD:EE:FF", 0)
+        written = []
+
+        async def write(uuid, value):
+            written.append(value)
+
+        fan._writeUUID = write
+        await fan.setFanSpeedSettings(2108, 2600, 1200)
+        self.assertEqual(written, [calima.pack("<HHH", 2108, 2600, 1200)])
 
 
 if __name__ == "__main__":
