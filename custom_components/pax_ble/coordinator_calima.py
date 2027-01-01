@@ -17,6 +17,8 @@ from .coordinator import BaseCoordinator
 from .long_stop import (
     LONG_STOP_KEYS,
     LONG_STOP_OFF,
+    interrupted_result,
+    keep_running_settings,
     long_stop_ended,
     saved_settings,
 )
@@ -49,10 +51,13 @@ class CalimaCoordinator(BaseCoordinator):
         # always pauses for 15 minutes.
         self._state["pausesecwrite"] = PAUSE_DEFAULT_SECONDS
 
-        # Long stop: see long_stop.py. The saved settings are restored from
-        # the switch's attributes after a restart.
+        # Long stop: see long_stop.py. The switch keeps the saved settings
+        # and the interrupted flag over a restart.
         self._state["long_stop"] = 0
         self._state["long_stop_saved"] = None
+        # True from before the first write of a stop or resume until after the
+        # last. If a write fails, the fan has only some of the settings.
+        self._state["long_stop_interrupted"] = False
 
     async def _async_update_data(self):
         async with self._operation_lock:
@@ -341,8 +346,15 @@ class CalimaCoordinator(BaseCoordinator):
                 case _:
                     return False
 
-            if key in LONG_STOP_KEYS and self._check_long_stop_ended():
-                self.async_update_listeners()
+            if key in LONG_STOP_KEYS:
+                if self._state["long_stop_interrupted"]:
+                    # The user's new value replaces the saved one.
+                    self._state["long_stop_saved"] = {
+                        **self._state["long_stop_saved"],
+                        key: int(self._state[key]),
+                    }
+                if self._check_long_stop_ended():
+                    self.async_update_listeners()
             self.setFastPollMode()
             return True
 
@@ -352,12 +364,16 @@ class CalimaCoordinator(BaseCoordinator):
         finally:
             await self._fan.disconnect()
 
-    async def set_long_stop(self, on: bool) -> bool:
-        """Start or end a long stop. See long_stop.py."""
-        async with self._operation_lock:
-            return await self._set_long_stop(on)
+    async def set_long_stop(self, on: bool, save) -> bool:
+        """Start or end a long stop. See long_stop.py.
 
-    async def _set_long_stop(self, on: bool) -> bool:
+        save() is awaited before the first write, to store the saved settings.
+        It raises if the integration was reloaded, and nothing is written.
+        """
+        async with self._operation_lock:
+            return await self._set_long_stop(on, save)
+
+    async def _set_long_stop(self, on: bool, save) -> bool:
         if not on:
             saved = saved_settings(self._state.get("long_stop_saved"))
             if saved is None:
@@ -402,6 +418,10 @@ class CalimaCoordinator(BaseCoordinator):
                     )
                     saved = saved_settings(self._state)
                     if saved is None:
+                        _LOGGER.warning(
+                            "Cannot stop %s: unexpected settings on the fan",
+                            self.devicename,
+                        )
                         return False
                     # Mark the stop before writing, so a write that fails
                     # halfway is retried with these settings rather than
@@ -409,6 +429,10 @@ class CalimaCoordinator(BaseCoordinator):
                     self._state["long_stop_saved"] = saved
                     self._state["long_stop"] = 1
 
+            self._state["long_stop_interrupted"] = True
+            await save()
+
+            if on:
                 # A running boost or pause would end on its own, but the
                 # switch should mean the fan is stopped now.
                 if self._state.get("boostmode") or self._state.get("pause"):
@@ -436,6 +460,7 @@ class CalimaCoordinator(BaseCoordinator):
             )
             await self._fan.setAutomaticCycles(values["automatic_cycles"])
             self._state.update(values)
+            self._state["long_stop_interrupted"] = False
 
             if not on:
                 self._end_long_stop()
@@ -450,25 +475,48 @@ class CalimaCoordinator(BaseCoordinator):
                 self.devicename,
                 str(e),
             )
+            # Read the settings at the next poll, to see what was written.
+            self._last_config_timestamp = None
             self.async_update_listeners()
             return False
         finally:
             await self._fan.disconnect()
 
-    def restore_long_stop(self, saved) -> None:
+    def restore_long_stop(self, saved, interrupted=False) -> None:
         """Restore a long stop that was on before Home Assistant restarted."""
-        settings = saved_settings(saved)
+        settings = saved_settings(saved, limit=True)
         if settings is None:
             return
         self._state["long_stop"] = 1
         self._state["long_stop_saved"] = settings
+        self._state["long_stop_interrupted"] = bool(interrupted)
 
     def _end_long_stop(self) -> None:
         self._state["long_stop"] = 0
         self._state["long_stop_saved"] = None
+        self._state["long_stop_interrupted"] = False
+
+    def _check_long_stop_interrupted(self) -> None:
+        """Finish an interrupted stop or resume if all of it was written.
+
+        Only for settings that were all just read from the fan.
+        """
+        if not self._state["long_stop_interrupted"]:
+            return
+        saved = keep_running_settings(self._state["long_stop_saved"], self._state)
+        self._state["long_stop_saved"] = saved
+        match interrupted_result(saved, self._state):
+            case "stopped":
+                self._state["long_stop_interrupted"] = False
+            case "resumed":
+                self._end_long_stop()
 
     def _check_long_stop_ended(self) -> bool:
         """End the long stop if one of its settings was turned back on."""
+        # After an interrupted stop or resume some settings are on because
+        # they were not written, and the saved ones are still needed.
+        if self._state["long_stop_interrupted"]:
+            return False
         if not long_stop_ended(self._state.get("long_stop"), self._state):
             return False
         _LOGGER.info(
@@ -599,6 +647,7 @@ class CalimaCoordinator(BaseCoordinator):
             self._state["trickledays_weekdays"] = TrickleDays.Weekdays
             self._state["trickledays_weekends"] = TrickleDays.Weekends
 
+            self._check_long_stop_interrupted()
             self._check_long_stop_ended()
 
             if disconnect:
